@@ -111,3 +111,4 @@ android/.ffmpeg-arm64/
 android/app/build/
 android/app/.cxx/
 android/build/
+!android/app/src/main/res/**/*.png
