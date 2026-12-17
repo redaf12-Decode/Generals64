@@ -39,25 +39,42 @@
 
 typedef unsigned char	uint8;
 typedef unsigned short	uint16;
+#include <stdint.h>
+#ifdef _WIN32
 typedef unsigned long	uint32;
+#else
+typedef uint32_t	uint32;
+#endif
 typedef unsigned int    uint;
 
 typedef signed char		sint8;
 typedef signed short		sint16;
+#ifdef _WIN32
 typedef signed long		sint32;
+#else
+typedef int32_t		sint32;
+#endif
 typedef signed int      sint;
 
 typedef float				float32;
 typedef double				float64;
 
+#ifdef _WIN32
 typedef unsigned long   DWORD;
+#else
+typedef uint32_t        DWORD; // Win32 DWORD is always 32-bit
+#endif
 typedef unsigned short	WORD;
 typedef unsigned char   BYTE;
 typedef int             BOOL;
 typedef unsigned short	USHORT;
 typedef const char *		LPCSTR;
 typedef unsigned int    UINT;
+#ifdef _WIN32
 typedef unsigned long   ULONG;
+#else
+typedef uint32_t        ULONG;
+#endif
 
 #if defined(_MSC_VER) && _MSC_VER < 1300
 #ifndef _WCHAR_T_DEFINED

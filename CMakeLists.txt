@@ -121,8 +121,38 @@ if(NOT USE_D3D11)
     list(FILTER GAME_SOURCES EXCLUDE REGEX "Inspector/DestructionTimeline\\.cpp$")
 endif()
 
-# --- Create executable ---
-add_executable(generalszh ${GAME_SOURCES})
+# --- Win32 compatibility layer (Linux/macOS/Android) ---
+# Platform/Compat provides a POSIX implementation of the Win32/MSVC surface the
+# engine relies on (windows.h shim, string/time/thread helpers, COM types).
+# Adapted from GeneralsX CompatLib (GPL-3.0) and DXVK native headers (zlib).
+if(NOT WIN32)
+    file(GLOB COMPAT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Source/*.cpp")
+    list(APPEND GAME_SOURCES ${COMPAT_SOURCES})
+endif()
+
+# --- Create executable (shared library "main" on Android, loaded by SDLActivity) ---
+if(ANDROID)
+    add_library(generalszh SHARED ${GAME_SOURCES})
+else()
+    add_executable(generalszh ${GAME_SOURCES})
+endif()
+
+if(NOT WIN32)
+    target_include_directories(generalszh BEFORE PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Include
+    )
+    target_include_directories(generalszh PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Include/dxvk
+    )
+    # MSVC language extensions used throughout the 2003 code base
+    # (__int64, __declspec, anonymous structs, etc.).
+    target_compile_options(generalszh PRIVATE
+        -fms-extensions -fdeclspec -fno-strict-aliasing -fsigned-char
+        -w -Wno-error=format-security
+        $<$<COMPILE_LANGUAGE:CXX>:-Wno-c++11-narrowing -fno-delayed-template-parsing>
+    )
+    target_compile_definitions(generalszh PRIVATE HAVE_STRLCPY HAVE_STRLCAT)
+endif()
 
 # Precompiled header (C++ only — C files like zlib don't use it)
 target_precompile_headers(generalszh PRIVATE "$<$<COMPILE_LANGUAGE:CXX>:pch.h>")

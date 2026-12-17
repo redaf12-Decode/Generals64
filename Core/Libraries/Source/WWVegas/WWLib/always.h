@@ -279,34 +279,7 @@ template <class T> T max(T a,T b)
 #endif
 
 // --- Cross-platform compatibility for Win32 APIs ---
+// Provided by Platform/Compat (windows_compat.h) on non-Windows targets.
 #ifndef _WIN32
-#include <cstdio>
-#define OutputDebugStringA(s) fprintf(stderr, "%s", (s))
-#define OutputDebugString(s)  fprintf(stderr, "%s", (s))
-#define Sleep(ms)             usleep((ms) * 1000)
-#define MAX_PATH              1024
-#define _MAX_PATH             1024
-#define _MAX_DIR              256
-#define stricmp               strcasecmp
-#define _stricmp              strcasecmp
-#define strnicmp              strncasecmp
-#define _strnicmp             strncasecmp
-#define strlcat(d,s,n)        strncat((d),(s),(n)-strlen(d)-1)
-#define _countof(arr)         (sizeof(arr) / sizeof((arr)[0]))
-#define _access(f,m)          access(f,m)
-#define _mkdir(d)             mkdir(d, 0755)
-#define _getcwd               getcwd
-#define _chdir                chdir
-#define _vsnprintf            vsnprintf
-#define _snprintf             snprintf
-#define _atoi64               atoll
-#include <ctype.h>
-#include <cstdint>
-typedef int64_t __int64;
-#define __forceinline          inline __attribute__((always_inline))
-#define __stdcall
-#define __cdecl
-#define __declspec(x)
-static inline char* _strlwr(char* s) { for (char* p = s; *p; ++p) *p = (char)tolower((unsigned char)*p); return s; }
-static inline char* _strupr(char* s) { for (char* p = s; *p; ++p) *p = (char)toupper((unsigned char)*p); return s; }
+#include "windows_compat.h"
 #endif
