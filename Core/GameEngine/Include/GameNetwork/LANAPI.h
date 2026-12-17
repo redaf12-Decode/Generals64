@@ -147,6 +147,41 @@ public:
 /**
  * LAN message class
  */
+// Generals64 Android: LAN packets must carry 2-byte wide chars on every platform
+// (Windows wchar_t is 2 bytes, Android/Linux wchar_t is 4 bytes).
+#ifdef _WIN32
+template <int N> using LanWString = WideChar[N];
+#else
+template <int N> struct LanWString
+{
+	uint16_t c[N];
+	uint16_t &operator[](int i) { return c[i]; }
+	const uint16_t &operator[](int i) const { return c[i]; }
+	operator const wchar_t *() const
+	{
+		static thread_local wchar_t ring[8][N > 256 ? N : 256];
+		static thread_local int k = 0;
+		wchar_t *b = ring[k++ & 7];
+		int i = 0;
+		for (; i < N - 1 && c[i]; ++i) b[i] = (wchar_t)c[i];
+		b[i] = 0;
+		return b;
+	}
+	void assign(const wchar_t *src, size_t max)
+	{
+		size_t i = 0;
+		if (max > (size_t)N) max = N;
+		if (max == 0) return;
+		for (; src && src[i] && i < max - 1; ++i) c[i] = (uint16_t)(src[i] > 0xFFFF ? 0xFFFD : src[i]);
+		c[i] = 0;
+	}
+};
+template <int N> inline size_t wcslcpy(LanWString<N> &d, const wchar_t *s, size_t n) { d.assign(s, n); return s ? wcslen(s) : 0; }
+template <int N> inline LanWString<N> &wcscpy(LanWString<N> &d, const wchar_t *s) { d.assign(s, N); return d; }
+template <int N> char (*ArraySizeHelper(LanWString<N> &))[N];
+template <int N> char (*ArraySizeHelper(const LanWString<N> &))[N];
+#endif
+
 #pragma pack(push, 1)
 struct LANMessage
 {
@@ -180,7 +215,7 @@ struct LANMessage
 		MSG_REQUEST_GAME_INFO,	///< For direct connect, get the game info from a specific IP Address
 	} messageType;
 
-	WideChar name[g_lanPlayerNameLength+1]; ///< My name, for convenience
+	LanWString<g_lanPlayerNameLength+1> name; ///< My name, for convenience
 	char userName[g_lanLoginNameLength+1];	///< login name, for convenience
 	char hostName[g_lanHostNameLength+1];		///< machine name, for convenience
 	UnsignedInt sessionID;									///< Unique session ID per game instance (replaces IP-based identification)
@@ -198,13 +233,13 @@ struct LANMessage
 		// GameJoined is sent with REQUEST_GAME_LEAVE
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 		} GameToLeave;
 
 		// GameInfo if sent with GAME_ANNOUNCE
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 			Bool inProgress;
 			char options[m_lanMaxOptionsLength+1];
 			Bool isDirectConnect;
@@ -214,7 +249,7 @@ struct LANMessage
 		struct
 		{
 			UnsignedInt ip;
-			WideChar playerName[g_lanPlayerNameLength+1];
+			LanWString<g_lanPlayerNameLength+1> playerName;
 		} PlayerInfo;
 
 		// GameToJoin is sent with REQUEST_JOIN
@@ -229,7 +264,7 @@ struct LANMessage
 		// GameJoined is sent with JOIN_ACCEPT
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 			UnsignedInt gameSessionID;		///< Session ID of the game (was gameIP)
 			UnsignedInt playerSessionID;	///< Session ID of the joining player (was playerIP)
 			Int slotPosition;
@@ -238,7 +273,7 @@ struct LANMessage
 		// GameNotJoined is sent with JOIN_DENY
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 			UnsignedInt gameSessionID;		///< Session ID of the game (was gameIP)
 			UnsignedInt playerSessionID;	///< Session ID of the denied player (was playerIP)
 			LANAPIInterface::ReturnType reason;
@@ -247,14 +282,14 @@ struct LANMessage
 		// Accept is sent with SET_ACCEPT
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 			Bool isAccepted;
 		} Accept;
 
 		// Accept is sent with MAP_AVAILABILITY
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 			UnsignedInt mapCRC;	// to make sure we're talking about the same map
 			Bool hasMap;
 		} MapStatus;
@@ -262,9 +297,9 @@ struct LANMessage
 		// Chat is sent with CHAT
 		struct
 		{
-			WideChar gameName[g_lanGameNameLength+1];
+			LanWString<g_lanGameNameLength+1> gameName;
 			LANAPIInterface::ChatType chatType;
-			WideChar message[g_lanMaxChatLength+1];
+			LanWString<g_lanMaxChatLength+1> message;
 		} Chat;
 
 		// GameOptions is sent with GAME_OPTIONS

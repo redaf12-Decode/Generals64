@@ -314,6 +314,20 @@ static const char *messageToString(unsigned int message)
 }
 #endif
 
+#ifndef _WIN32
+// Headless-init tracer (the Windows definition lives in the Win32-only block).
+bool g_headlessTraceEnabled = false;
+void HeadlessTrace(const char* stage)
+{
+	if (!g_headlessTraceEnabled) return;
+	if (FILE* f = fopen("headless_trace.log", "a"))
+	{
+		fprintf(f, "%llu  %s\n", (unsigned long long)SDL_GetTicks(), stage);
+		fclose(f);
+	}
+}
+#endif
+
 // Called from Win32GameEngine::update() between frames to handle deferred resize.
 // Idempotent: safe to call when no resize is actually pending (the dimension
 // check early-outs). All HUD / shell / cursor fix-ups live here so both the
@@ -321,6 +335,7 @@ static const char *messageToString(unsigned int message)
 // identical behavior.
 void handleDeferredResize()
 {
+#ifdef _WIN32
 	if (!TheDisplay || !ApplicationHWnd)
 		return;
 
@@ -329,6 +344,17 @@ void handleDeferredResize()
 		return;
 	Int newWidth = clientRect.right - clientRect.left;
 	Int newHeight = clientRect.bottom - clientRect.top;
+#else
+	// SDL: query the drawable size of the game window directly.
+	SDL_Window* sdlWindow = Platform::SDLPlatform::Instance().GetWindow();
+	if (!TheDisplay || !sdlWindow)
+		return;
+	int pixelW = 0, pixelH = 0;
+	if (!SDL_GetWindowSizeInPixels(sdlWindow, &pixelW, &pixelH))
+		return;
+	Int newWidth = pixelW;
+	Int newHeight = pixelH;
+#endif
 
 	// Skip 0x0 (minimized) — ResizeBuffers with a zero extent is invalid and
 	// there's nothing to adapt the HUD to until the window returns.
@@ -1628,6 +1654,19 @@ static Int GameStartup()
 				*pEnd = 0;
 			::SetCurrentDirectory(buffer);
 		}
+#elif defined(__ANDROID__)
+		{
+			// Touch is translated by Platform/SDLTouchInput; keep landscape only.
+			SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
+			SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+			// Game data lives in the app's external files directory:
+			// /sdcard/Android/data/com.generals64.android/files/
+			const char* dataPath = SDL_GetAndroidExternalStoragePath();
+			if (dataPath && chdir(dataPath) == 0)
+				SDL_Log("Generals64: data directory %s", dataPath);
+			else
+				SDL_Log("Generals64: cannot open data directory (%s)", SDL_GetError());
+		}
 #elif defined(USE_SDL)
 		{
 			char* basePath = SDL_GetBasePath();
@@ -1904,6 +1943,12 @@ int main(int argc, char* argv[])
 	// true chronological order even when redirected to a file.
 	setvbuf(stderr, nullptr, _IONBF, 0);
 	setvbuf(stdout, nullptr, _IONBF, 0);
+
+#ifdef __ANDROID__
+	// stdout/stderr are discarded on Android; forward them to logcat.
+	extern void G64_RedirectStdioToLogcat();
+	G64_RedirectStdioToLogcat();
+#endif
 
 #ifdef _WIN32
 	// Get HINSTANCE for Win32 APIs that still need it

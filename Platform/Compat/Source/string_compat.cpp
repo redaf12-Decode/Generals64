@@ -69,16 +69,7 @@ int _vsnwprintf(wchar_t* buffer, size_t count, const wchar_t* format, va_list ar
   return vswprintf(buffer, count, format_fixup.c_str(), args);
 }
 
-// Also defined in GameSpy gsplatformutil
-__attribute__((weak))
-char* _strlwr(char* str)
-{
-  for (int i = 0; str[i] != '\0'; i++)
-  {
-    str[i] = tolower(str[i]);
-  }
-  return str;
-}
+// _strlwr comes inline from Utility/string_compat.h.
 
 // GeneralsX @build fbraz 11/02/2026 BenderAI - Linux portability: uppercase string
 __attribute__((weak))

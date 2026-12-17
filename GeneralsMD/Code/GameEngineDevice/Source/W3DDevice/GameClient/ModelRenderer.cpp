@@ -316,6 +316,9 @@ static void ApplyObjectLighting(Render::Renderer& renderer)
 
 } // namespace
 
+// Globals defined at file scope elsewhere (W3DDisplay.cpp / DeviceVK.cpp).
+extern bool g_debugDisableFrustumCull;
+
 namespace Render
 {
 
@@ -442,7 +445,6 @@ void ModelRenderer::RenderRenderObject(RenderObjClass* renderObject, bool isSubO
         return;
 
     // Frustum cull using the render object's bounding sphere.
-    extern bool g_debugDisableFrustumCull;
     if (m_frustumValid && !g_debugDisableFrustumCull)
     {
         const SphereClass& sphere = renderObject->Get_Bounding_Sphere();

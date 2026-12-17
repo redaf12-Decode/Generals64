@@ -161,8 +161,16 @@ LocalFile::~LocalFile()
 //=================================================================
 
 //DECLARE_PERF_TIMER(LocalFile)
+#ifndef _WIN32
+#include "path_case_compat.h"
+#endif
 Bool LocalFile::open( const Char *filename, Int access, size_t bufferSize )
 {
+#ifndef _WIN32
+	// Map Windows-style, case-insensitive paths to the real on-disk file.
+	const std::string g64ResolvedPath = G64_ResolvePath(filename);
+	filename = g64ResolvedPath.c_str();
+#endif
 	//USE_PERF_TIMER(LocalFile)
 
 	// Normalize path separators: convert backslashes to forward slashes

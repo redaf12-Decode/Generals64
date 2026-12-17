@@ -15,8 +15,10 @@
 #include <mmsystem.h> // for MAKEFOURCC
 
 // COM types needed by web browser stubs
+#ifdef _WIN32
 struct IDispatch;
 typedef IDispatch* LPDISPATCH;
+#endif
 #include "GpuMatrix.h"
 
 #ifndef MAKEFOURCC

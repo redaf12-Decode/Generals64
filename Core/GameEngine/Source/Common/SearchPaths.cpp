@@ -16,6 +16,9 @@
 
 #include <cstdlib>
 #include <filesystem>
+#ifndef _WIN32
+#include "path_case_compat.h"
+#endif
 #include <fstream>
 #include <mutex>
 #include <unordered_map>
@@ -437,7 +440,12 @@ namespace SearchPaths
 		std::string resolved;
 		for (const std::string& sp : s_paths)
 		{
+#ifndef _WIN32
+			// Backslashes + case-insensitive lookup on POSIX file systems.
+			fs::path candidate = G64_ResolvePath((sp + "/" + relPath).c_str());
+#else
 			fs::path candidate = fs::path(sp) / p;
+#endif
 			if (fs::exists(candidate, ec))
 			{
 				resolved = candidate.string();

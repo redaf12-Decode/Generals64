@@ -392,7 +392,7 @@ Bool Transport::doRecv()
 		}
 
 		DEBUG_LOG(("Transport::doRecv - Received %d bytes from %d.%d.%d.%d:%d",
-			len, PRINTF_IP_AS_4_INTS(ntohl(from.sin_addr.S_un.S_addr)), ntohs(from.sin_port)));
+			len, PRINTF_IP_AS_4_INTS(ntohl(from.sin_addr.s_addr)), ntohs(from.sin_port)));
 		m_incomingPackets[m_statisticsSlot]++;
 		m_incomingBytes[m_statisticsSlot] += len;
 
@@ -409,7 +409,7 @@ Bool Transport::doRecv()
 						(Int)(TheGlobalData->m_latencyAmplitude * sin(now * TheGlobalData->m_latencyPeriod)) +
 						GameClientRandomValue(-TheGlobalData->m_latencyNoise, TheGlobalData->m_latencyNoise);
 					m_delayedInBuffer[i].message.length = incomingMessage.length;
-					m_delayedInBuffer[i].message.addr = ntohl(from.sin_addr.S_un.S_addr);
+					m_delayedInBuffer[i].message.addr = ntohl(from.sin_addr.s_addr);
 					m_delayedInBuffer[i].message.port = ntohs(from.sin_port);
 					memcpy(&m_delayedInBuffer[i].message, buf, len);
 					break;
@@ -421,7 +421,7 @@ Bool Transport::doRecv()
 				if (m_inBuffer[i].length == 0)
 				{
 					m_inBuffer[i].length = incomingMessage.length;
-					m_inBuffer[i].addr = ntohl(from.sin_addr.S_un.S_addr);
+					m_inBuffer[i].addr = ntohl(from.sin_addr.s_addr);
 					m_inBuffer[i].port = ntohs(from.sin_port);
 					memcpy(&m_inBuffer[i], buf, len);
 					break;

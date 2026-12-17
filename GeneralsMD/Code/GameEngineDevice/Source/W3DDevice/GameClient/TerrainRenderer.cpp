@@ -163,6 +163,10 @@ static void AppendTerrainTrace(const char* format, ...)
     return; // Debug logging removed
 }
 
+// Globals defined at file scope elsewhere (W3DDisplay.cpp / DeviceVK.cpp).
+extern bool g_debugDisableReflection;
+extern bool g_useEnhancedWater;
+
 namespace Render
 {
 
@@ -1722,7 +1726,6 @@ void TerrainRenderer::RenderWater(CameraClass* camera)
     // --- Water reflection pass: render skybox into 256x256 offscreen RT ---
     // Original renders the entire scene reflected; we render just the skybox
     // which provides the most visible reflection contribution.
-    extern bool g_debugDisableReflection;
     {
         const int REFL_SIZE = 256;
         if (!m_reflectionRTReady && !g_debugDisableReflection)
@@ -1770,7 +1773,6 @@ void TerrainRenderer::RenderWater(CameraClass* camera)
             // changes the backfaces would cull. The water tint composite at
             // 0.12 (classic) hides the artifact; the enhanced 0.40 tint
             // shows enough to see the silhouette.
-            extern bool g_useEnhancedWater;
             if (g_useEnhancedWater && m_ready)
             {
                 renderer.Restore3DState();
@@ -1860,7 +1862,6 @@ void TerrainRenderer::RenderWater(CameraClass* camera)
     // The base tint matches the previous shipping default; when the user
     // opts into Enhanced Water, we boost the sparkle to match the original
     // DX8 trapezoid water shader's stage-1 brightness.
-    extern bool g_useEnhancedWater;
     {
         static Texture* s_sparklesTex = nullptr;
         static bool s_sparklesLoaded = false;

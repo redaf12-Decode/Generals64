@@ -7,7 +7,7 @@
 
 // Use the game's file system to load files from .big archives
 #include "Common/FileSystem.h"
-#include "Common/File.h"
+#include "Common/file.h"
 #include "Common/Registry.h"
 
 // Surface search-path failures / successes in the ImGui Log panel so we

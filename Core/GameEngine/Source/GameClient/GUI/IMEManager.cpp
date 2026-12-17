@@ -61,6 +61,14 @@
 #include "GameClient/Color.h"
 #include "Common/NameKeyGenerator.h"
 
+#ifndef _WIN32
+// Generals64 Android: no Win32 IMM. Text input comes through SDL; every
+// TheIMEManager use is null-checked, so no IME manager is created.
+IMEManagerInterface *TheIMEManager = nullptr;
+IMEManagerInterface *CreateIMEManagerInterface() { return nullptr; }
+#else
+
+
 
 //----------------------------------------------------------------------------
 //         Externals
@@ -1597,4 +1605,4 @@ void IMEManager::updateStatusWindow()
 {
 
 }
-
+#endif // _WIN32

@@ -51,11 +51,11 @@ class PolygonTrigger;
 class UpgradeTemplate;
 class WeaponTemplate;
 
-enum GUICommandType;
-enum HackerAttackMode;
-enum WeaponSetType;
-enum WeaponLockType;
-enum SpecialPowerType;
+enum GUICommandType : Int;
+enum HackerAttackMode : Int;
+enum WeaponSetType : Int;
+enum WeaponLockType : Int;
+enum SpecialPowerType : Int;
 
 typedef std::vector<ObjectID> VecObjectID;
 typedef VecObjectID::iterator VecObjectIDIt;
@@ -63,7 +63,7 @@ typedef VecObjectID::iterator VecObjectIDIt;
 typedef std::list<Object *> ListObjectPtr;
 typedef ListObjectPtr::iterator ListObjectPtrIt;
 
-enum AIDebugOptions
+enum AIDebugOptions : Int
 {
 	AI_DEBUG_NONE = 0, 
 	AI_DEBUG_PATHS,
@@ -335,7 +335,7 @@ class Weapon;
 #ifdef AI_INVALID
 #undef AI_INVALID
 #endif
-enum AttitudeType {
+enum AttitudeType : Int {
 	AI_SLEEP        = -2, ATTITUDE_SLEEP       = -2,
 	AI_PASSIVE      = -1, ATTITUDE_PASSIVE     = -1,
 	AI_NORMAL       =  0, ATTITUDE_NORMAL      =  0,
@@ -344,7 +344,7 @@ enum AttitudeType {
 	AI_INVALID      =  3, ATTITUDE_INVALID     =  3,
 };		///< AI "attitude" behavior modifiers (ATTITUDE_* aliases kept for fork callers)
 
-enum CommandSourceType;
+enum CommandSourceType : Int;
 
 typedef UnsignedInt CommandSourceMask;
 

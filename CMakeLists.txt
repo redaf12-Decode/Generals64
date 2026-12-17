@@ -32,10 +32,40 @@ if(USE_D3D11)
     add_subdirectory(extern/d3d11)
 endif()
 
-add_subdirectory(extern/ffmpeg)
+# FFmpeg (audio decoding in SDLAudioManager + Bink cinematics).
+# Windows: vendored x64 DLLs in extern/ffmpeg.
+# Android: static arm64 build from scripts/android/build_ffmpeg.sh, located
+#          through FFMPEG_ANDROID_DIR (install prefix with include/ and lib/).
+if(WIN32 OR ANDROID)
+    option(USE_FFMPEG "Use FFmpeg for audio/video decoding" ON)
+else()
+    option(USE_FFMPEG "Use FFmpeg for audio/video decoding" OFF)
+endif()
+if(USE_FFMPEG)
+    if(ANDROID)
+        set(FFMPEG_ANDROID_DIR "" CACHE PATH "FFmpeg arm64 install prefix (scripts/android/build_ffmpeg.sh)")
+        if(NOT EXISTS "${FFMPEG_ANDROID_DIR}/lib/libavcodec.a")
+            message(FATAL_ERROR "FFMPEG_ANDROID_DIR must point at an arm64 FFmpeg build: run scripts/android/build_ffmpeg.sh <dir>")
+        endif()
+        add_library(ffmpeglibs INTERFACE)
+        target_include_directories(ffmpeglibs INTERFACE "${FFMPEG_ANDROID_DIR}/include")
+        target_link_libraries(ffmpeglibs INTERFACE
+            "${FFMPEG_ANDROID_DIR}/lib/libavformat.a"
+            "${FFMPEG_ANDROID_DIR}/lib/libavcodec.a"
+            "${FFMPEG_ANDROID_DIR}/lib/libswscale.a"
+            "${FFMPEG_ANDROID_DIR}/lib/libswresample.a"
+            "${FFMPEG_ANDROID_DIR}/lib/libavutil.a"
+            m)
+        target_compile_definitions(ffmpeglibs INTERFACE RTS_HAS_FFMPEG)
+    else()
+        add_subdirectory(extern/ffmpeg)
+    endif()
+endif()
 
 if(USE_VULKAN)
-    find_package(Vulkan QUIET)
+    if(NOT ANDROID)
+        find_package(Vulkan QUIET)
+    endif()
     if(NOT Vulkan_FOUND)
         # Fall back to vendored Vulkan headers + system loader
         message(STATUS "Vulkan SDK not found, using vendored headers from extern/vulkan/")
@@ -59,6 +89,9 @@ if(USE_VULKAN)
             if(VULKAN_LIB)
                 set_target_properties(Vulkan::Vulkan PROPERTIES INTERFACE_LINK_LIBRARIES "${VULKAN_LIB}")
             endif()
+        elseif(ANDROID)
+            # Android: libvulkan.so ships with the OS (NDK stub for linking)
+            set_target_properties(Vulkan::Vulkan PROPERTIES INTERFACE_LINK_LIBRARIES "vulkan")
         else()
             # Linux: dynamic load via dlopen at runtime
             set_target_properties(Vulkan::Vulkan PROPERTIES INTERFACE_LINK_LIBRARIES "dl")
@@ -97,15 +130,37 @@ endif()
 # --- Source files (extracted from vcxproj) ---
 include(cmake/sources.cmake)
 
+if(NOT USE_FFMPEG)
+    list(FILTER GAME_SOURCES EXCLUDE REGEX ".*/VideoDevice/FFmpeg/.*")
+endif()
+
 # On non-Windows, filter out Win32-only sources
 if(NOT WIN32)
-    list(FILTER GAME_SOURCES EXCLUDE REGEX ".*Win32Device.*")
     list(FILTER GAME_SOURCES EXCLUDE REGEX ".*MilesAudioDevice.*")
     list(FILTER GAME_SOURCES EXCLUDE REGEX ".*VideoEnhancer.*")
     list(FILTER GAME_SOURCES EXCLUDE REGEX ".*WOLBrowser.*")
     list(FILTER GAME_SOURCES EXCLUDE REGEX ".*AudioVideoStubs.*")
     list(FILTER GAME_SOURCES EXCLUDE REGEX ".*WWAudio.*")
     list(FILTER GAME_SOURCES EXCLUDE REGEX ".*wwmemlog.*")
+    # Win32-only subsystems with no POSIX equivalent in this port:
+    # Windows debug/profile libraries, registry, WWDownload (FTP patcher),
+    # DbgHelp symbolication, COM helpers, MPU timer, version-resource
+    # checks, WinHTTP REST client and the D3D11 ImGui backend.
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "Core/Libraries/Source/debug/.*")
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "Core/Libraries/Source/profile/.*")
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "Core/Libraries/Source/WWVegas/WWDownload/.*")
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "WWLib/(DbgHelpGuard|DbgHelpLoader|WWCOMUtil|mpu|rcfile|registry|verchk)\\.cpp$")
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "GameNetwork/RestClient\\.cpp$")
+    # SDLMouse replaces Win32Mouse (HCURSOR / WndProc cursor code).
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "Win32Device/GameClient/Win32Mouse\\.cpp$")
+    list(FILTER GAME_SOURCES EXCLUDE REGEX "imgui_impl_dx11\\.cpp$")
+    # SDL-backed implementations of the remaining Win32 calls.
+    list(APPEND GAME_SOURCES Platform/Compat/Runtime/G64Runtime.cpp)
+    list(APPEND GAME_SOURCES Platform/Compat/Runtime/G64LinkStubs.cpp)
+    if(USE_FFMPEG)
+        # FFmpegVideoPlayer plays .bik cinematics; the RAD Bink SDK is Windows-only.
+        list(FILTER GAME_SOURCES EXCLUDE REGEX "VideoDevice/Bink/BinkVideoPlayer\\.cpp$")
+    endif()
 endif()
 
 # Inspector panels are ImGui-dependent and assume the D3D11 ImGui backend.
@@ -126,8 +181,16 @@ endif()
 # engine relies on (windows.h shim, string/time/thread helpers, COM types).
 # Adapted from GeneralsX CompatLib (GPL-3.0) and DXVK native headers (zlib).
 if(NOT WIN32)
+    # Built as its own library: these sources must not see the game PCH.
     file(GLOB COMPAT_SOURCES "${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Source/*.cpp")
-    list(APPEND GAME_SOURCES ${COMPAT_SOURCES})
+    add_library(g64compat STATIC ${COMPAT_SOURCES})
+    set_target_properties(g64compat PROPERTIES POSITION_INDEPENDENT_CODE ON)
+    target_include_directories(g64compat PRIVATE
+        ${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Include
+        ${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Include/dxvk
+        ${CMAKE_CURRENT_SOURCE_DIR}/Core/Libraries/Source/WWVegas/WWLib)
+    target_compile_options(g64compat PRIVATE -fms-extensions -w)
+    target_link_libraries(g64compat PRIVATE sdl3lib)
 endif()
 
 # --- Create executable (shared library "main" on Android, loaded by SDLActivity) ---
@@ -143,6 +206,7 @@ if(NOT WIN32)
     )
     target_include_directories(generalszh PRIVATE
         ${CMAKE_CURRENT_SOURCE_DIR}/Platform/Compat/Include/dxvk
+        ${CMAKE_CURRENT_SOURCE_DIR}/extern/DirectXMath/Inc
     )
     # MSVC language extensions used throughout the 2003 code base
     # (__int64, __declspec, anonymous structs, etc.).
@@ -204,7 +268,7 @@ target_include_directories(generalszh PRIVATE
     extern/bink
     extern/lzhl_wrapper
     extern/lzhl_wrapper/CompLibHeader
-    extern/ffmpeg/include
+    $<$<NOT:$<BOOL:${ANDROID}>>:${CMAKE_CURRENT_SOURCE_DIR}/extern/ffmpeg/include>
     resources/gitinfo
 )
 
@@ -240,15 +304,18 @@ target_compile_definitions(generalszh PRIVATE
     DISABLE_DEBUG_STACKTRACE=1
     DISABLE_MEMORYPOOL_CHECKPOINTING=1
     DISABLE_MEMORYPOOL_STACKTRACE=1
-    RTS_ENABLE_CRASHDUMP=1
     IG_DEBUG_STACKTRACE
     RTS_ZEROHOUR=1
     Z_PREFIX
-    RTS_HAS_FFMPEG
     _SILENCE_STDEXT_HASH_DEPRECATION_WARNINGS
     _CRT_NONSTDC_NO_WARNINGS
     _CRT_SECURE_NO_WARNINGS
 )
+
+# MiniDumper relies on DbgHelp (Windows only).
+if(WIN32)
+    target_compile_definitions(generalszh PRIVATE RTS_ENABLE_CRASHDUMP=1)
+endif()
 
 if(USE_SDL)
     target_compile_definitions(generalszh PRIVATE USE_SDL)
@@ -272,6 +339,9 @@ endif()
 
 # --- Link libraries ---
 target_link_libraries(generalszh PRIVATE sdl3lib)
+if(NOT WIN32)
+    target_link_libraries(generalszh PRIVATE g64compat)
+endif()
 
 if(USE_D3D11)
     target_link_libraries(generalszh PRIVATE d3d11lib)
@@ -281,7 +351,10 @@ if(USE_VULKAN)
     target_link_libraries(generalszh PRIVATE Vulkan::Vulkan)
 endif()
 
-target_link_libraries(generalszh PRIVATE ffmpeglibs)
+if(USE_FFMPEG)
+    target_link_libraries(generalszh PRIVATE ffmpeglibs)
+    target_compile_definitions(generalszh PRIVATE RTS_HAS_FFMPEG)
+endif()
 
 if(WIN32)
     target_link_libraries(generalszh PRIVATE
@@ -306,6 +379,16 @@ set_target_properties(generalszh PROPERTIES
     OUTPUT_NAME "generalszh"
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_SOURCE_DIR}/GameData"
 )
+
+if(ANDROID)
+    # SDLActivity loads libmain.so and calls SDL_main.
+    set_target_properties(generalszh PROPERTIES OUTPUT_NAME "main")
+    target_link_libraries(generalszh PRIVATE android log)
+    # -Bsymbolic: FFmpeg's static aarch64 NEON code references its own tables
+    # with non-preemptible relocations, which a shared object only allows
+    # when symbols bind locally.
+    target_link_options(generalszh PRIVATE -Wl,--no-undefined -Wl,-Bsymbolic -Wl,--error-limit=0)
+endif()
 
 if(WIN32)
     set_target_properties(generalszh PROPERTIES WIN32_EXECUTABLE TRUE)

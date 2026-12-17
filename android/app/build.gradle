@@ -1,0 +1,70 @@
+plugins { id 'com.android.application' }
+
+// Repository root (CMakeLists.txt lives there).
+def repoRoot = file('../..')
+def spirvOut = layout.buildDirectory.dir('generated/shaderAssets')
+// Static arm64 FFmpeg (audio + Bink video). Override with -Pffmpeg.dir=/path.
+def ffmpegDir = project.findProperty('ffmpeg.dir') ?: "${rootProject.projectDir}/.ffmpeg-arm64"
+
+android {
+    namespace = 'com.generals64.android'
+    compileSdk 35
+    ndkVersion '27.2.12479018' // NDK r27c
+
+    defaultConfig {
+        applicationId 'com.generals64.android'
+        minSdk 29
+        targetSdk 35
+        versionCode 1
+        versionName '0.1.0'
+        externalNativeBuild {
+            cmake {
+                arguments '-DANDROID_STL=c++_shared',
+                          '-DANDROID_PLATFORM=android-29',
+                          '-DUSE_SDL=ON', '-DUSE_VULKAN=ON', '-DUSE_D3D11=OFF',
+                          '-DPUBLIC_BUILD=ON', '-DUSE_FFMPEG=ON',
+                          "-DFFMPEG_ANDROID_DIR=${ffmpegDir}"
+                abiFilters 'arm64-v8a'
+                targets 'generalszh'
+            }
+        }
+    }
+    externalNativeBuild {
+        cmake {
+            path "${repoRoot}/CMakeLists.txt"
+            version '3.31.6'
+        }
+    }
+    sourceSets.main.assets.srcDirs += spirvOut
+    buildTypes {
+        release {
+            minifyEnabled false
+            // Signed with the debug key so CI artifacts install directly;
+            // replace with a real keystore for distribution.
+            signingConfig signingConfigs.debug
+        }
+    }
+    packagingOptions {
+        jniLibs { useLegacyPackaging = true }
+    }
+    lint { abortOnError = false }
+}
+
+// Compile HLSL -> SPIR-V with DXC and ship the blobs as APK assets
+// (assets/Shaders/spirv/*.spv, read through SDL_LoadFile at runtime).
+tasks.register('compileSpirv', Exec) {
+    def out = spirvOut.get().dir('Shaders/spirv').asFile
+    inputs.dir "${repoRoot}/Renderer/Shaders/VulkanHLSL"
+    outputs.dir out
+    commandLine 'bash', "${repoRoot}/scripts/android/compile_spirv.sh", out.absolutePath
+}
+preBuild.dependsOn 'compileSpirv'
+
+// Build the minimal FFmpeg once (skipped when already installed).
+tasks.register('buildFfmpeg', Exec) {
+    outputs.dir ffmpegDir
+    onlyIf { !file("${ffmpegDir}/lib/libavcodec.a").exists() }
+    environment 'ANDROID_NDK', android.ndkDirectory.absolutePath
+    commandLine 'bash', "${repoRoot}/scripts/android/build_ffmpeg.sh", ffmpegDir
+}
+preBuild.dependsOn 'buildFfmpeg'

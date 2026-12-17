@@ -32,6 +32,8 @@ struct SwsContext;
 struct SwrContext;
 #ifdef _WIN32
 struct IXAudio2SourceVoice;
+#else
+struct SDL_AudioStream;
 #endif
 
 //----------------------------------------------------------------------------
@@ -61,6 +63,8 @@ class FFmpegVideoStream : public VideoStream
 		// Audio via XAudio2 (Windows) or SDL Audio (other platforms)
 #ifdef _WIN32
 		IXAudio2SourceVoice *m_audioVoice = nullptr;	///< XAudio2 source voice for video audio
+#else
+		SDL_AudioStream *m_audioStream = nullptr;	///< SDL3 stream for video audio
 #endif
 		SwrContext		*m_swrContext = nullptr;			///< Resampling context (FFmpeg audio -> s16 interleaved)
 		Int				m_audioSampleRate = 0;			///< Audio sample rate

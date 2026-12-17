@@ -58,5 +58,11 @@ void* CreateThread(void *lpSecure, size_t dwStackSize, start_routine lpStartAddr
 
 int TerminateThread(void *hThread, unsigned long dwExitCode)
 {
+#ifdef __ANDROID__
+	// bionic has no pthread_cancel; forced termination is unsupported.
+	(void)hThread; (void)dwExitCode;
+	return 0;
+#else
 	return pthread_cancel((pthread_t)hThread);
+#endif
 }

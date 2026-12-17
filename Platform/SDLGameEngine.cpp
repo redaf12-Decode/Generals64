@@ -3,6 +3,7 @@
 #include "SDLGameEngine.h"
 #include "SDLPlatform.h"
 #include "SDLMouse.h"
+#include "SDLTouchInput.h"
 #include "SDLKeyboard.h"
 #include "GameClient/Display.h"
 #include "GameClient/GameWindow.h"
@@ -28,10 +29,20 @@ static void SDLEventDispatcher(const SDL_Event& event, void* /*userData*/)
 {
     switch (event.type)
     {
+    case SDL_EVENT_FINGER_DOWN:
+    case SDL_EVENT_FINGER_UP:
+    case SDL_EVENT_FINGER_MOTION:
+    case SDL_EVENT_FINGER_CANCELED:
+        Platform::HandleTouchEvent(event, g_sdlMouse);
+        break;
+
     case SDL_EVENT_MOUSE_MOTION:
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
     case SDL_EVENT_MOUSE_BUTTON_UP:
     case SDL_EVENT_MOUSE_WHEEL:
+        // Touch is translated by SDLTouchInput; drop SDL's own synthesized copies.
+        if (event.motion.which == SDL_TOUCH_MOUSEID)
+            break;
         if (g_sdlMouse)
             g_sdlMouse->HandleSDLEvent(event);
         break;

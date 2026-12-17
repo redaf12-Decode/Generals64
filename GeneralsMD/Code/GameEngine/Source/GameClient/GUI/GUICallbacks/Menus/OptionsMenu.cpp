@@ -29,6 +29,10 @@
 
 // INCLUDES ///////////////////////////////////////////////////////////////////////////////////////
 #include "PreRTS.h"	// This must go first in EVERY cpp file in the GameEngine
+#ifndef _WIN32
+#include "SDLPlatform.h"
+#include <SDL3/SDL.h>
+#endif
 
 #include "GameNetwork/GameSpy/GameSpySDKStubs.h"
 
@@ -844,6 +848,7 @@ static void saveOptions()
 			TheDisplay->setWindowed(newWindowed);
 			(*pref)["Windowed"] = newWindowed ? "yes" : "no";
 
+#ifdef _WIN32
 			// Switch window style
 			if (!newWindowed)
 			{
@@ -891,6 +896,20 @@ static void saveOptions()
 					windowHeight,
 					SWP_FRAMECHANGED | SWP_SHOWWINDOW);
 			}
+#else
+			// SDL: borderless fullscreen at desktop resolution, or a normal window.
+			if (SDL_Window* sdlWindow = Platform::SDLPlatform::Instance().GetWindow())
+			{
+				if (!newWindowed)
+				{
+					xres = GetSystemMetrics(SM_CXSCREEN);
+					yres = GetSystemMetrics(SM_CYSCREEN);
+				}
+				else
+					SDL_SetWindowSize(sdlWindow, xres, yres);
+				SDL_SetWindowFullscreen(sdlWindow, !newWindowed);
+			}
+#endif
 
 			if (TheDisplay->setDisplayMode(xres, yres, bitDepth, newWindowed))
 			{

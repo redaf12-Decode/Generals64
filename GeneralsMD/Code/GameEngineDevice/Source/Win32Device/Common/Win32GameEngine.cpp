@@ -44,7 +44,9 @@ extern DWORD TheMessageTime;
 Win32GameEngine::Win32GameEngine()
 {
 	// Stop blue screen
+#ifdef _WIN32
 	m_previousErrorMode = SetErrorMode( SEM_FAILCRITICALERRORS );
+#endif
 }
 
 //-------------------------------------------------------------------------------------------------
@@ -53,7 +55,9 @@ Win32GameEngine::Win32GameEngine()
 Win32GameEngine::~Win32GameEngine()
 {
 	// restore it (this isn't really necessary, but feels good.)
+#ifdef _WIN32
 	SetErrorMode( m_previousErrorMode );
+#endif
 }
 
 
@@ -142,6 +146,7 @@ void Win32GameEngine::update()
 //-------------------------------------------------------------------------------------------------
 void Win32GameEngine::serviceWindowsOS()
 {
+#ifdef _WIN32
 	MSG msg;
   Int returnValue;
 
@@ -175,5 +180,6 @@ void Win32GameEngine::serviceWindowsOS()
 
 	}
 
+#endif // _WIN32 (SDLGameEngine pumps events elsewhere)
 }
 

@@ -4,6 +4,10 @@
 #define VMA_IMPLEMENTATION
 #define VMA_STATIC_VULKAN_FUNCTIONS 1
 #define VMA_DYNAMIC_VULKAN_FUNCTIONS 0
+#ifdef __ANDROID__
+// Android 10 devices expose Vulkan 1.1; the NDK libvulkan stub has no 1.3 entry points.
+#define VMA_VULKAN_VERSION 1001000
+#endif
 
 #ifdef _MSC_VER
 #pragma warning(push)

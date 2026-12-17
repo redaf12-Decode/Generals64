@@ -103,3 +103,11 @@ AppxPackages
 /Tests/ReplayDeterminism/run_replay_tests.ps1
 /Tests/ReplayDeterminism/run_skirmish_matrix.ps1
 /Tests/ReplayDeterminism/SK1_session/SK1.rep
+
+# Android build outputs
+android/local.properties
+android/.gradle/
+android/.ffmpeg-arm64/
+android/app/build/
+android/app/.cxx/
+android/build/

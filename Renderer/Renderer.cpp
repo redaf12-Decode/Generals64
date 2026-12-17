@@ -63,6 +63,10 @@ static inline uint32_t argbToAbgr(uint32_t argb)
     return (a << 24) | (b << 16) | (g << 8) | r;
 }
 
+// Globals defined at file scope elsewhere (W3DDisplay.cpp / DeviceVK.cpp).
+extern int g_debugFrameDrawCalls;
+extern bool g_debugDisableFlushConstants;
+
 namespace Render
 {
 
@@ -1564,7 +1568,6 @@ void Renderer::Draw3D(const VertexBuffer& vb, const IndexBuffer& ib, const Textu
     m_device.SetTopology(Topology::TriangleList);
     m_device.DrawIndexed(ib.GetIndexCount(), 0, 0);
 
-    extern int g_debugFrameDrawCalls;
     ++g_debugFrameDrawCalls;
 }
 
@@ -1949,7 +1952,6 @@ void Renderer::End2D()
     // Begin2D() overwrites b0 with screen-size data for 2D rendering.
     // Restore the real 3D frame constants so any subsequent 3D draws
     // (e.g. FlushTranslucent, particles, water) use the correct camera.
-    extern bool g_debugDisableFlushConstants;
     if (!g_debugDisableFlushConstants)
         FlushFrameConstants();
 }

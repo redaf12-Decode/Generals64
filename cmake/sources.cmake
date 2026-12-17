@@ -856,6 +856,7 @@ set(GAME_SOURCES
     Renderer/Core/ShaderCompiler.cpp
     Platform/SDLPlatform.cpp
     Platform/SDLMouse.cpp
+    Platform/SDLTouchInput.cpp
     Platform/SDLKeyboard.cpp
     Platform/SDLGameEngine.cpp
     Platform/SDLAudioManager.cpp

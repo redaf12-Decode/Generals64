@@ -42,6 +42,53 @@
 
 #pragma once
 
+#ifndef _WIN32
+// Generals64 non-Windows: the embedded browser is an ATL/COM control and is
+// never instantiated (TheWebBrowser stays null, as in the Windows build).
+// Only the declarations used by INI parsing and the WOL menus remain.
+#include "Common/SubsystemInterface.h"
+#include "Common/AsciiString.h"
+#include "Common/INI.h"
+#include <Lib/BaseType.h>
+#include <stddef.h>
+
+class GameWindow;
+
+class WebBrowserURL
+{
+public:
+	WebBrowserURL() : m_next(nullptr) {}
+	const FieldParse *getFieldParse() const { return m_URLFieldParseTable; }
+
+	AsciiString m_tag;
+	AsciiString m_url;
+	WebBrowserURL *m_next;
+
+	static const FieldParse m_URLFieldParseTable[];
+};
+
+inline const FieldParse WebBrowserURL::m_URLFieldParseTable[] =
+{
+	{ "URL", INI::parseAsciiString, nullptr, offsetof( WebBrowserURL, m_url ) },
+	{ nullptr, nullptr, nullptr, 0 },
+};
+
+class WebBrowser : public SubsystemInterface
+{
+public:
+	void init() override {}
+	void reset() override {}
+	void update() override {}
+	virtual Bool createBrowserWindow(const char *, GameWindow *) { return FALSE; }
+	virtual void closeBrowserWindow(GameWindow *) {}
+	WebBrowserURL *makeNewURL(AsciiString) { return nullptr; }
+	WebBrowserURL *findURL(AsciiString) { return nullptr; }
+};
+
+inline WebBrowser *TheWebBrowser = nullptr;
+#else
+
+
 #include "Common/SubsystemInterface.h"
 #include <atlbase.h>
 #include <windows.h>
@@ -122,3 +169,4 @@ class WebBrowser :
 	};
 
 extern CComObject<WebBrowser> *TheWebBrowser;
+#endif // _WIN32

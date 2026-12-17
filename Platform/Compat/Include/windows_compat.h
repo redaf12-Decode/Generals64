@@ -285,3 +285,11 @@ inline int _spawnl(int mode, const char* cmdname, const char* arg0, ...) {
 #include <stdlib.h>
 #endif
 #endif
+// Generals64 Android: TheSuperHackers/GeneralsX Utility compat (MSVC CRT + intrinsics)
+#ifndef _WIN32
+#include "Utility/intrin_compat.h"
+#include "Utility/endian_compat.h"
+#endif
+#ifndef _WIN32
+#include "generals64_compat.h"
+#endif

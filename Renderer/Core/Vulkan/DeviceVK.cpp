@@ -33,6 +33,10 @@ static void VkLog(const char* fmt, ...)
 #endif
 }
 
+// Globals defined at file scope elsewhere (W3DDisplay.cpp / DeviceVK.cpp).
+struct SDL_Window;
+extern SDL_Window* GetSDLWindowForVulkan();
+
 namespace Render
 {
 
@@ -316,7 +320,6 @@ bool Device::CreateVkSurface(void* nativeWindowHandle)
     // Actually, SDLPlatform stores the window — we can get it from there.
 
     // Import the SDLPlatform singleton
-    extern SDL_Window* GetSDLWindowForVulkan();
     window = GetSDLWindowForVulkan();
 
     if (!window)

@@ -29,6 +29,10 @@
 #ifdef _WIN32
 #include <process.h>
 #include <windows.h>
+#else
+#include <pthread.h>
+#include <unistd.h>
+void *G64_ThreadTrampoline(void *params);
 #endif
 
 ThreadClass::ThreadClass(const char *thread_name, ExceptionHandlerType exception_handler) : handle(0), running(false), thread_priority(0)
@@ -52,7 +56,11 @@ void __cdecl ThreadClass::Internal_Thread_Function(void* params)
 {
 	ThreadClass* tc=reinterpret_cast<ThreadClass*>(params);
 	tc->running=true;
+#ifdef _WIN32
 	tc->ThreadID = GetCurrentThreadId();
+#else
+	tc->ThreadID = (unsigned)gettid();
+#endif
 
 #ifdef _WIN32
 	Register_Thread_ID(tc->ThreadID, tc->ThreadName);
@@ -88,9 +96,15 @@ void __cdecl ThreadClass::Internal_Thread_Function(void* params)
 void ThreadClass::Execute()
 {
 	WWASSERT(!handle);	// Only one thread at a time!
-	#ifdef _UNIX
-		// assert(0);
-		return;
+	#ifndef _WIN32
+		// POSIX: detached pthread running the same trampoline.
+		handle=1;
+		pthread_t t;
+		if (pthread_create(&t, nullptr, &G64_ThreadTrampoline, this) != 0) {
+			handle=0;
+			return;
+		}
+		pthread_detach(t);
 	#else
 		handle=_beginthread(&Internal_Thread_Function,0,this);
 		SetThreadPriority((HANDLE)handle,THREAD_PRIORITY_NORMAL+thread_priority);
@@ -100,8 +114,8 @@ void ThreadClass::Execute()
 
 void ThreadClass::Set_Priority(int priority)
 {
-	#ifdef _UNIX
-		// assert(0);
+	#ifndef _WIN32
+		thread_priority=priority; // scheduling priority is left to the OS
 		return;
 	#else
 		thread_priority=priority;
@@ -111,9 +125,14 @@ void ThreadClass::Set_Priority(int priority)
 
 void ThreadClass::Stop(unsigned ms)
 {
-	#ifdef _UNIX
-		// assert(0);
-		return;
+	#ifndef _WIN32
+		// POSIX threads cannot be killed safely: ask the thread to stop and
+		// wait up to 'ms' for Thread_Function to return.
+		running=false;
+		unsigned start=TIMEGETTIME();
+		while (handle && (TIMEGETTIME()-start)<=ms)
+			usleep(1000);
+		WWASSERT(!handle);
 	#else
 		running=false;
 		unsigned time=TIMEGETTIME();
@@ -134,14 +153,14 @@ void ThreadClass::Sleep_Ms(unsigned ms)
 	Sleep(ms);
 }
 
-#ifndef _UNIX
+#ifdef _WIN32
 HANDLE test_event = ::CreateEvent (nullptr, FALSE, FALSE, "");
 #endif
 
 void ThreadClass::Switch_Thread()
 {
-	#ifdef _UNIX
-		return;
+	#ifndef _WIN32
+		usleep(1000);
 	#else
 		//	::SwitchToThread ();
 		::WaitForSingleObject (test_event, 1);
@@ -152,12 +171,20 @@ void ThreadClass::Switch_Thread()
 // Return calling thread's unique thread id
 unsigned ThreadClass::_Get_Current_Thread_ID()
 {
-	#ifdef _UNIX
-		return 0;
+	#ifndef _WIN32
+		return (unsigned)gettid();
 	#else
 		return GetCurrentThreadId();
 	#endif
 }
+
+#ifndef _WIN32
+void *G64_ThreadTrampoline(void *params)
+{
+	ThreadClass::Internal_Thread_Function(params);
+	return nullptr;
+}
+#endif
 
 bool ThreadClass::Is_Running()
 {

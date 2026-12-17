@@ -36,7 +36,8 @@ static size_t GlobalSize(void *ptr)
 // GeneralsX @build BenderAI 11/02/2026 Linux stub - memory profiling disabled
 // GeneralsX @bugfix BenderAI 13/02/2026 Add conditional guard - DXVK may have defined it
 // NOTE: Game uses this for DEBUG_LOG only (dwAvailPageFile, dwAvailPhys, dwAvailVirtual).
-#ifndef _MEMORYSTATUS_DEFINED
+#ifndef _G64_MEMORYSTATUS_FULL
+#define _G64_MEMORYSTATUS_FULL
 typedef struct MEMORYSTATUS {
     unsigned long dwLength;
     unsigned long dwMemoryLoad;

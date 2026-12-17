@@ -29,7 +29,9 @@
 #endif
 
 // MSVC intrinsic wrapper matching the two-argument form used by cpudetect.cpp.
+#ifdef _MSC_VER
 #define cpuid(regs, cpuid_type) __cpuid(reinterpret_cast<int*>(regs), static_cast<int>(cpuid_type))
+#endif // otherwise intrin_compat.h provides cpuid() (zeros on ARM)
 
 #ifdef _UNIX
 # include <time.h>  // for time(), localtime() and timezone variable.

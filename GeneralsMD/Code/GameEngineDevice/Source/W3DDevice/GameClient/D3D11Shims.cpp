@@ -8904,7 +8904,7 @@ void RenderTerrainPropsDX11(CameraClass *camera)
 #include "WW3D2/dx8wrapper.h"
 unsigned int number_of_DX8_calls = 0;
 bool DX8Wrapper::FogEnable = false;
-unsigned long DX8Wrapper::FogColor = 0;
+D3DCOLOR DX8Wrapper::FogColor = 0;
 unsigned int DX8Wrapper::RenderStates[256] = {};
 unsigned int DX8Wrapper::render_state_changes = 0;
 bool DX8Wrapper::IsInitted = false;
@@ -8927,7 +8927,7 @@ void CreateD3D11Scene()
 
 // AutoPoolClass allocator for CameraShakerClass - explicit instantiation of static member
 typedef CameraShakeSystemClass::CameraShakerClass CameraShaker_t;
-ObjectPoolClass<CameraShaker_t, 256> AutoPoolClass<CameraShaker_t, 256>::Allocator;
+template<> ObjectPoolClass<CameraShaker_t, 256> AutoPoolClass<CameraShaker_t, 256>::Allocator{};
 
 // Global CameraShakeSystem instance
 CameraShakeSystemClass CameraShakerSystem;
@@ -12321,15 +12321,17 @@ void SortingRendererClass::Insert_To_Sorting_Pool(SortingNodeStruct*) {}
 void SortingRendererClass::SetMinVertexBufferSize(unsigned) {}
 
 // ListenerHandleClass::Initialize — Miles audio stub
-#include "WWAudio/ListenerHandle.h"
+#include "WWAudio/listenerhandle.h"
 void ListenerHandleClass::Initialize(SoundBufferClass*) {}
 
 // initLogConsole — real implementation is in Debug.cpp
 
 // WOL browser IID — referenced by WebBrowser constructor
+#ifdef _WIN32
 #include <initguid.h>
 DEFINE_GUID(IID_IBrowserDispatch,
     0x53D62F24, 0x21A5, 0x11D5, 0x9F, 0x03, 0x44, 0x45, 0x53, 0x54, 0x00, 0x00);
+#endif
 
 ////////////////////////////////////////////////////////////////////////////////
 // x64 stubs — debug/crash/stack dump system disabled on 64-bit builds

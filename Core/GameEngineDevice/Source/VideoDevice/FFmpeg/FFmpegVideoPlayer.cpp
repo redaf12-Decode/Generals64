@@ -37,6 +37,10 @@ extern "C" {
 	#include <libavutil/channel_layout.h>
 }
 
+#include <vector>
+#ifndef _WIN32
+#include <SDL3/SDL.h>
+#endif
 #ifdef _WIN32
 #include <xaudio2.h>
 #include <windows.h>
@@ -260,9 +264,11 @@ FFmpegVideoStream::FFmpegVideoStream(FFmpegFile* file)
 
 	// Set up audio voice for video playback (XAudio2 on Windows)
 #ifdef _WIN32
-	if (m_ffmpegFile->hasAudio())
+	IXAudio2* xa2 = m_ffmpegFile->hasAudio() ? GetXAudio2Device() : nullptr;
+#else
+	const bool xa2 = m_ffmpegFile->hasAudio();
+#endif
 	{
-		IXAudio2* xa2 = GetXAudio2Device();
 		if (xa2)
 		{
 			m_audioSampleRate = m_ffmpegFile->getSampleRate();
@@ -291,6 +297,7 @@ FFmpegVideoStream::FFmpegVideoStream(FFmpegFile* file)
 				}
 			}
 
+#ifdef _WIN32
 			// Create XAudio2 source voice for s16 stereo PCM
 			WAVEFORMATEX wfx = {};
 			wfx.wFormatTag = WAVE_FORMAT_PCM;
@@ -317,9 +324,21 @@ FFmpegVideoStream::FFmpegVideoStream(FFmpegFile* file)
 				m_audioVoice->Start();
 				OutputDebugStringA("FFmpeg: audio voice created OK\n");
 			}
+#else
+			// SDL3 audio stream on the default playback device (s16 stereo PCM)
+			SDL_AudioSpec spec = { SDL_AUDIO_S16, AUDIO_OUT_CHANNELS, AUDIO_OUT_SAMPLE_RATE };
+			m_audioStream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, nullptr, nullptr);
+			if (m_audioStream)
+			{
+				if (TheAudio)
+					SDL_SetAudioStreamGain(m_audioStream, TheAudio->getVolume(AudioAffect_Speech) * 0.8f);
+				SDL_ResumeAudioStreamDevice(m_audioStream);
+			}
+			else
+				SDL_Log("FFmpeg: SDL_OpenAudioDeviceStream failed: %s", SDL_GetError());
+#endif
 		}
 	}
-#endif // _WIN32 (XAudio2 audio setup)
 
 	// Decode until we have our first video frame
 	while (m_good && m_gotFrame == false)
@@ -350,6 +369,12 @@ FFmpegVideoStream::~FFmpegVideoStream()
 		m_audioVoice->DestroyVoice();
 		m_audioVoice = nullptr;
 	}
+#else
+	if (m_audioStream)
+	{
+		SDL_DestroyAudioStream(m_audioStream);
+		m_audioStream = nullptr;
+	}
 #endif
 	if (m_swrContext)
 	{
@@ -369,7 +394,19 @@ void FFmpegVideoStream::onFrame(AVFrame *frame, int stream_idx, int stream_type,
 		videoStream->m_frame = av_frame_clone(frame);
 		videoStream->m_gotFrame = true;
 	}
-#ifdef _WIN32
+#ifndef _WIN32
+	else if (stream_type == AVMEDIA_TYPE_AUDIO && videoStream->m_audioStream && videoStream->m_swrContext) {
+		int outSamples = swr_get_out_samples(videoStream->m_swrContext, frame->nb_samples);
+		if (outSamples <= 0) return;
+		std::vector<uint8_t> buf((size_t)outSamples * AUDIO_OUT_CHANNELS * AUDIO_OUT_BYTES_PER_SAMPLE);
+		uint8_t* outPtrs[1] = { buf.data() };
+		int converted = swr_convert(videoStream->m_swrContext, outPtrs, outSamples,
+			(const uint8_t**)frame->data, frame->nb_samples);
+		if (converted > 0)
+			SDL_PutAudioStreamData(videoStream->m_audioStream, buf.data(),
+				converted * AUDIO_OUT_CHANNELS * AUDIO_OUT_BYTES_PER_SAMPLE);
+	}
+#else
 	else if (stream_type == AVMEDIA_TYPE_AUDIO && videoStream->m_audioVoice && videoStream->m_swrContext) {
 		// Resample to s16 interleaved stereo and submit to XAudio2
 		int outSamples = swr_get_out_samples(videoStream->m_swrContext, frame->nb_samples);
@@ -406,15 +443,31 @@ void FFmpegVideoStream::onFrame(AVFrame *frame, int stream_idx, int stream_type,
 
 void FFmpegVideoStream::pauseAudio()
 {
+#ifndef _WIN32
+	if (m_audioStream)
+	{
+		SDL_PauseAudioStreamDevice(m_audioStream);
+		SDL_ClearAudioStream(m_audioStream);
+	}
+#else
 	if (m_audioVoice)
 	{
 		m_audioVoice->Stop();
 		m_audioVoice->FlushSourceBuffers();
 	}
+#endif
 }
 
 void FFmpegVideoStream::resumeAudio()
 {
+#ifndef _WIN32
+	if (m_audioStream)
+	{
+		if (TheAudio)
+			SDL_SetAudioStreamGain(m_audioStream, TheAudio->getVolume(AudioAffect_Speech) * 0.8f);
+		SDL_ResumeAudioStreamDevice(m_audioStream);
+	}
+#else
 	if (m_audioVoice)
 	{
 		if (TheAudio)
@@ -424,6 +477,7 @@ void FFmpegVideoStream::resumeAudio()
 		}
 		m_audioVoice->Start();
 	}
+#endif
 
 	// Reset the playback clock so the video doesn't try to catch up for lost time
 	m_startTime = std::chrono::duration_cast<std::chrono::milliseconds>(std::chrono::system_clock::now().time_since_epoch()).count()

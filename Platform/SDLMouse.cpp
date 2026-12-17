@@ -4,7 +4,7 @@
 #include "SDLPlatform.h"
 #include "AniCursor.h"
 #include "Common/FileSystem.h"
-#include "Common/File.h"
+#include "Common/file.h"
 #include <SDL3/SDL.h>
 #include <vector>
 #include <cstdio>
@@ -352,12 +352,10 @@ void SDLMouse::HandleSDLEvent(const SDL_Event& event)
         // 1/120 = 0 and the camera never zooms. Multiply here so the engine
         // sees Win32-style deltas.
         e.wheelY = (Int)(event.wheel.y * 120.0f);
-        {
-            float mx, my;
-            SDL_GetMouseState(&mx, &my);
-            e.x = (Int)mx;
-            e.y = (Int)my;
-        }
+        // wheel.mouse_x/y is the pointer position for real wheels and the
+        // pinch centre for touch-synthesized zoom.
+        e.x = (Int)event.wheel.mouse_x;
+        e.y = (Int)event.wheel.mouse_y;
         break;
 
     default:

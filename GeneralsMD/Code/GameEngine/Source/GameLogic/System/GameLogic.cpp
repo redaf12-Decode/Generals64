@@ -65,6 +65,7 @@ extern "C" {
 // false if the vtable is unreadable or the slots don't look like code.
 // Kept in its own C-linkage function so the __try/__except frame has no
 // C++ objects requiring unwinding. See USA01 cutscene crash notes below.
+#ifdef _WIN32
 extern "C" int SafeCanCallUpdate(const void* modulePtr)
 {
 	// Reject obvious garbage: null, sign-extended 32-bit values (the 4065
@@ -123,6 +124,49 @@ extern "C" int SafeCanCallUpdate(const void* modulePtr)
 		return 0;
 	}
 }
+#else
+#include <link.h>
+#include <dlfcn.h>
+// Non-Windows: no PE headers or SEH. Resolve the executable PT_LOAD range of
+// the module that contains this function and validate vtable slots against it.
+static int G64_FindTextRange(struct dl_phdr_info* info, size_t, void* data)
+{
+	uintptr_t* range = static_cast<uintptr_t*>(data);
+	const uintptr_t self = reinterpret_cast<uintptr_t>(&G64_FindTextRange);
+	for (int i = 0; i < info->dlpi_phnum; ++i)
+	{
+		const ElfW(Phdr)& ph = info->dlpi_phdr[i];
+		if (ph.p_type != PT_LOAD || !(ph.p_flags & PF_X)) continue;
+		uintptr_t start = info->dlpi_addr + ph.p_vaddr;
+		uintptr_t end = start + ph.p_memsz;
+		if (self >= start && self < end) { range[0] = start; range[1] = end; return 1; }
+	}
+	return 0;
+}
+extern "C" int SafeCanCallUpdate(const void* modulePtr)
+{
+	uintptr_t mp = reinterpret_cast<uintptr_t>(modulePtr);
+#if defined(__aarch64__)
+	mp &= 0x00FFFFFFFFFFFFFFull; // strip Android heap pointer tag (TBI)
+#endif
+	if (mp < 0x10000) return 0;
+	if ((mp >> 48) != 0) return 0;
+	static uintptr_t s_range[2] = { 0, 0 };
+	if (s_range[1] == 0)
+	{
+		dl_iterate_phdr(G64_FindTextRange, s_range);
+		if (s_range[1] == 0) return 1; // fail-open
+	}
+	const void* const* vtbl = *reinterpret_cast<const void* const* const*>(modulePtr);
+	if (!vtbl) return 0;
+	for (int i = 0; i < 8; ++i)
+	{
+		uintptr_t p = reinterpret_cast<uintptr_t>(vtbl[i]);
+		if (p < s_range[0] || p >= s_range[1]) return 0;
+	}
+	return 1;
+}
+#endif
 
 #include "Common/AudioAffect.h"
 #include "Common/AudioHandleSpecialValues.h"
@@ -158,7 +202,7 @@ extern "C" int SafeCanCallUpdate(const void* modulePtr)
 #include "Common/XferDeepCRC.h"
 #include "Common/GameSpyMiscPreferences.h"
 
-#if !defined(_M_IX86)
+#if !defined(_M_IX86) && (defined(_M_X64) || defined(__x86_64__))
 #include <xmmintrin.h>   // _mm_setcsr for setFPMode on x64
 #endif
 
@@ -356,8 +400,17 @@ void setFPMode()
 	//   - flush-to-zero:      OFF  (denormals preserved, matches x87 semantics)
 	//   - denormals-as-zero:  OFF  (same)
 	//   - all exception masks ON   (no SIGFPE from denormal/underflow/etc.)
+#if defined(__aarch64__)
+	// ARM64 equivalent: FPCR = 0 -> round-to-nearest-even, flush-to-zero off,
+	// default-NaN off, all FP exception traps disabled.
+	{
+		unsigned long long fpcr = 0;
+		__asm__ volatile("msr fpcr, %0" :: "r"(fpcr));
+	}
+#else
 	unsigned int mxcsr = 0x1F80u;   // default MXCSR: masks on, FTZ/DAZ off, round-nearest
 	_mm_setcsr(mxcsr);
+#endif
 #endif
 }
 

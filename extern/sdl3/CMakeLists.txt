@@ -1,3 +1,21 @@
+# Android: build SDL3 from source as libSDL3.so (loaded by SDLActivity).
+if(ANDROID)
+    include(FetchContent)
+    FetchContent_Declare(SDL3
+        URL https://github.com/libsdl-org/SDL/releases/download/release-3.2.28/SDL3-3.2.28.tar.gz
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE)
+    set(SDL_SHARED ON CACHE BOOL "" FORCE)
+    set(SDL_STATIC OFF CACHE BOOL "" FORCE)
+    set(SDL_TEST_LIBRARY OFF CACHE BOOL "" FORCE)
+    set(SDL_TESTS OFF CACHE BOOL "" FORCE)
+    set(SDL_EXAMPLES OFF CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(SDL3)
+    add_library(sdl3lib INTERFACE)
+    target_link_libraries(sdl3lib INTERFACE SDL3::SDL3)
+    target_compile_definitions(sdl3lib INTERFACE -DUSE_SDL)
+    return()
+endif()
+
 # SDL3 external dependency.
 #
 # On Windows:  Place SDL3 dev files here (include/SDL3/*.h, lib/SDL3.lib, bin/SDL3.dll)

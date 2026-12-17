@@ -90,6 +90,9 @@ protected:
 	ExceptionHandlerType ExceptionHandler;
 
 private:
+#ifndef _WIN32
+	friend void *G64_ThreadTrampoline(void *);
+#endif
 	static void __cdecl Internal_Thread_Function(void*);
 	volatile uintptr_t handle;
 	int thread_priority;

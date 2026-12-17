@@ -197,9 +197,9 @@ inline Float4 Float4Scale(const Float4& v, float s) { return Float4(v.x*s, v.y*s
 
 } // namespace Render
 
-// Conversion helpers for DirectXMath interop (Windows only).
+// Conversion helpers for DirectXMath interop (Windows, and Android via extern/DirectXMath).
 // These are zero-cost reinterpret_casts — the types have identical layout.
-#ifdef _WIN32
+#if defined(_WIN32) || defined(__ANDROID__)
 #include <DirectXMath.h>
 
 namespace Render

@@ -261,3 +261,31 @@ size_t strlcat(char *dst, const char *src, size_t dsize) {
 }
 
 #endif // !_WIN32
+
+// Generals64 Android: remaining WinSock error codes used by udp.cpp
+#ifndef WSAEINTR
+#define WSAEINTR            EINTR
+#define WSAEBADF            EBADF
+#define WSAEACCES           EACCES
+#define WSAEFAULT           EFAULT
+#define WSAEMFILE           EMFILE
+#define WSAESOCKTNOSUPPORT  ESOCKTNOSUPPORT
+#define WSAEPFNOSUPPORT     EPFNOSUPPORT
+#define WSAESHUTDOWN        ESHUTDOWN
+#define WSAETOOMANYREFS     ETOOMANYREFS
+#define WSAEHOSTDOWN        EHOSTDOWN
+#define WSAEPROCLIM         10067
+#define WSAEUSERS           EUSERS
+#define WSAEDQUOT           EDQUOT
+#define WSAESTALE           ESTALE
+#define WSAEREMOTE          EREMOTE
+#define WSAEDISCON          10101
+#define WSASYSNOTREADY      10091
+#define WSAVERNOTSUPPORTED  10092
+#define WSANOTINITIALISED   10093
+#endif
+#ifndef TCP_NODELAY
+#include <netinet/tcp.h>
+#endif
+typedef struct hostent HOSTENT;
+typedef struct hostent* LPHOSTENT;
