@@ -1061,6 +1061,19 @@ GlobalData::GlobalData()
   // Set user data directory based on registry settings instead of INI parameters. This allows us to
   // localize the leaf name.
   char temp[_MAX_PATH + 1];
+#ifndef _WIN32
+  // Android launcher / ports: an explicit user data directory (options,
+  // saves, replays, maps) chosen by the player. The launcher creates it.
+  const char* userDataOverride = getenv("G64_USER_DATA_DIR");
+  if (userDataOverride && *userDataOverride)
+  {
+    m_userDataDir = userDataOverride;
+    if (m_userDataDir.getCharAt(m_userDataDir.getLength() - 1) != '/')
+      m_userDataDir.concat('/');
+    CreateDirectory(m_userDataDir.str(), nullptr);
+  }
+  else
+#endif
   if (::SHGetSpecialFolderPath(nullptr, temp, CSIDL_PERSONAL, true))
   {
     AsciiString myDocumentsDirectory = temp;

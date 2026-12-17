@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="launcher_subtitle">Command &amp; Conquer Generals: Zero Hour على أندرويد. يستخدم نسختك الخاصة من اللعبة.</string>
+    <string name="section_permission">١. صلاحية الوصول للملفات</string>
+    <string name="section_game">٢. مجلد Zero Hour</string>
+    <string name="section_generals">٣. مجلد Generals الأساسي (اختياري)</string>
+    <string name="section_user">٤. مجلد بيانات المستخدم</string>
+    <string name="perm_granted">ممنوحة</string>
+    <string name="perm_missing">غير ممنوحة. تحتاج اللعبة إلى الوصول لقراءة مجلد اللعبة.</string>
+    <string name="btn_grant_permission">منح صلاحية الوصول للملفات</string>
+    <string name="btn_pick_folder">اختيار مجلد</string>
+    <string name="btn_type_path">كتابة المسار</string>
+    <string name="btn_auto_detect">اكتشاف تلقائي</string>
+    <string name="btn_default">الافتراضي</string>
+    <string name="btn_play">تشغيل</string>
+    <string name="not_set">غير محدد</string>
+    <string name="game_ok">تم العثور على Zero Hour (INIZH.big)</string>
+    <string name="game_bad">لم يتم العثور على INIZH.big. اختر مجلد تثبيت Zero Hour.</string>
+    <string name="generals_auto_inside">تم اكتشافه داخل مجلد Zero Hour (ZH_Generals)</string>
+    <string name="generals_auto_found">تم اكتشافه: %1$s</string>
+    <string name="generals_missing">غير موجود. اختر مجلد Generals الأساسي إذا لم تعمل اللعبة.</string>
+    <string name="generals_manual_ok">تم العثور على اللعبة الأساسية</string>
+    <string name="generals_manual_bad">لم يتم العثور على INI.big أو Textures.big في هذا المجلد</string>
+    <string name="user_ok">جاهز (الإعدادات، الحفظ، الإعادات، الخرائط)</string>
+    <string name="user_bad">تعذر إنشاء هذا المجلد أو الكتابة فيه</string>
+    <string name="picker_unsupported">هذا الموقع غير مدعوم. اختر مجلدًا في الذاكرة الداخلية أو بطاقة SD.</string>
+    <string name="picker_missing">لا يوجد منتقي مجلدات على هذا الجهاز. استخدم كتابة المسار.</string>
+    <string name="type_path_title">مسار مجلد Zero Hour</string>
+    <string name="ok">موافق</string>
+    <string name="cancel">إلغاء</string>
+    <string name="need_permission">امنح صلاحية الوصول للملفات أولًا.</string>
+    <string name="need_game">اختر مجلد Zero Hour صالحًا أولًا.</string>
+    <string name="launcher_help">انسخ مجلد تثبيت Zero Hour (المجلد الذي يحتوي على INIZH.big) إلى الجهاز، مثلًا /sdcard/Games/Zero Hour. يمكن أن تكون بيانات Generals الأساسية بداخله باسم ZH_Generals أو في مجلد بجانبه. تُحفظ الإعدادات وملفات الحفظ في مجلد بيانات المستخدم.</string>
+</resources>

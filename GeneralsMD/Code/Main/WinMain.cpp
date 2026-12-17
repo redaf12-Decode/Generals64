@@ -1659,13 +1659,19 @@ static Int GameStartup()
 			// Touch is translated by Platform/SDLTouchInput; keep landscape only.
 			SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 			SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
-			// Game data lives in the app's external files directory:
+			// The launcher (LauncherActivity) passes the Zero Hour folder the
+			// player selected in G64_GAME_DIR. Without it, fall back to the
+			// app's external files directory:
 			// /sdcard/Android/data/com.generals64.android/files/
-			const char* dataPath = SDL_GetAndroidExternalStoragePath();
+			const char* dataPath = getenv("G64_GAME_DIR");
+			if (!dataPath || !*dataPath)
+				dataPath = SDL_GetAndroidExternalStoragePath();
 			if (dataPath && chdir(dataPath) == 0)
-				SDL_Log("Generals64: data directory %s", dataPath);
+				SDL_Log("Generals64: game directory %s", dataPath);
 			else
-				SDL_Log("Generals64: cannot open data directory (%s)", SDL_GetError());
+				SDL_Log("Generals64: cannot open game directory %s", dataPath ? dataPath : "(null)");
+			if (const char* userDir = getenv("G64_USER_DATA_DIR"))
+				SDL_Log("Generals64: user data directory %s", userDir);
 		}
 #elif defined(USE_SDL)
 		{
@@ -1936,8 +1942,31 @@ Int APIENTRY WinMain( HINSTANCE hInstance, HINSTANCE hPrevInstance,
 
 int main(int argc, char* argv[])
 {
+#ifndef _WIN32
+	// CommandLine.cpp tokenizes GetCommandLineA() like a Win32 command line,
+	// so rebuild one from argv (on Android: SDLActivity.getArguments()).
+	// Paths with spaces are quoted so they survive tokenization.
+	{
+		extern char g_generals64CommandLine[4096];
+		std::string cmd = "generalszh";
+		for (int i = 1; i < argc; ++i)
+		{
+			if (!argv[i] || !*argv[i])
+				continue;
+			// nextParam() only handles a quoted token that follows a plain
+			// one, so quote only arguments containing spaces (paths).
+			const bool quote = strchr(argv[i], ' ') != nullptr;
+			cmd += quote ? " \"" : " ";
+			cmd += argv[i];
+			if (quote)
+				cmd += "\"";
+		}
+		snprintf(g_generals64CommandLine, sizeof(g_generals64CommandLine), "%s", cmd.c_str());
+	}
+#else
 	(void)argc;
 	(void)argv;
+#endif
 
 	// Force unbuffered stderr/stdout so stage-3 diagnostics interleave in
 	// true chronological order even when redirected to a file.

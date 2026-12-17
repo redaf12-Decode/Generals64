@@ -1,4 +1,35 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Generals64</string>
+    <string name="launcher_subtitle">Command &amp; Conquer Generals: Zero Hour for Android. Uses your own copy of the game.</string>
+    <string name="section_permission">1. File access</string>
+    <string name="section_game">2. Zero Hour folder</string>
+    <string name="section_generals">3. Base Generals folder (optional)</string>
+    <string name="section_user">4. User data folder</string>
+    <string name="perm_granted">Granted</string>
+    <string name="perm_missing">Not granted. The game needs access to read the game folder.</string>
+    <string name="btn_grant_permission">Grant file access</string>
+    <string name="btn_pick_folder">Choose folder</string>
+    <string name="btn_type_path">Enter path</string>
+    <string name="btn_auto_detect">Auto-detect</string>
+    <string name="btn_default">Default</string>
+    <string name="btn_play">Play</string>
+    <string name="not_set">Not set</string>
+    <string name="game_ok">Zero Hour found (INIZH.big)</string>
+    <string name="game_bad">INIZH.big not found. Choose the Zero Hour install folder.</string>
+    <string name="generals_auto_inside">Detected inside the Zero Hour folder (ZH_Generals)</string>
+    <string name="generals_auto_found">Detected: %1$s</string>
+    <string name="generals_missing">Not found. Choose the base Generals folder if the game fails to start.</string>
+    <string name="generals_manual_ok">Base game found</string>
+    <string name="generals_manual_bad">INI.big / Textures.big not found in this folder</string>
+    <string name="user_ok">Ready (options, saves, replays, maps)</string>
+    <string name="user_bad">Cannot create or write to this folder</string>
+    <string name="picker_unsupported">This location is not supported. Choose a folder on internal storage or an SD card.</string>
+    <string name="picker_missing">No folder picker is available on this device. Use Enter path instead.</string>
+    <string name="type_path_title">Zero Hour folder path</string>
+    <string name="ok">OK</string>
+    <string name="cancel">Cancel</string>
+    <string name="need_permission">Grant file access first.</string>
+    <string name="need_game">Choose a valid Zero Hour folder first.</string>
+    <string name="launcher_help">Copy your Zero Hour installation (the folder containing INIZH.big) to the device, for example /sdcard/Games/Zero Hour. The base Generals data can be inside it as ZH_Generals or in a folder next to it. Settings and saves are stored in the user data folder.</string>
 </resources>
