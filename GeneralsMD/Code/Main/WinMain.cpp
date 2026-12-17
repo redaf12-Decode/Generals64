@@ -1659,6 +1659,12 @@ static Int GameStartup()
 			// Touch is translated by Platform/SDLTouchInput; keep landscape only.
 			SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0");
 			SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+			// Back button becomes SDL_SCANCODE_AC_BACK (mapped to Escape)
+			// instead of finishing the activity mid-game.
+			SDL_SetHint(SDL_HINT_ANDROID_TRAP_BACK_BUTTON, "1");
+			// Block the game thread while paused (no rendering without a
+			// surface); audio is paused by SDL meanwhile.
+			SDL_SetHint(SDL_HINT_ANDROID_BLOCK_ON_PAUSE, "1");
 			// The launcher (LauncherActivity) passes the Zero Hour folder the
 			// player selected in G64_GAME_DIR. Without it, fall back to the
 			// app's external files directory:
@@ -1763,7 +1769,16 @@ static Int GameStartup()
 		// Read windowed preference from Options.ini before creating the window,
 		// so the window starts in the correct mode immediately.
 		{
-			FILE *fp = fopen("Options.ini", "r");
+			// The engine's user data directory (G64_USER_DATA_DIR on Android)
+			// is where OptionPreferences reads and writes Options.ini.
+			FILE *fp = nullptr;
+			{
+				AsciiString userOptions = TheGlobalData->getPath_UserData();
+				userOptions.concat("Options.ini");
+				fp = fopen(userOptions.str(), "r");
+			}
+			if (!fp)
+				fp = fopen("Options.ini", "r");
 			if (!fp)
 			{
 				// Try user data directory

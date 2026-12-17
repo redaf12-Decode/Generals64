@@ -51,6 +51,16 @@ public class LauncherActivity extends Activity {
             GameFolders.setUserDataDir(this, "");
             refresh();
         });
+        findViewById(R.id.btn_reset_options).setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage(R.string.reset_options_confirm)
+                .setPositiveButton(R.string.ok, (d, w) -> {
+                    String user = GameFolders.userDataDir(this);
+                    toast(UserDataSetup.resetOptions(user) && UserDataSetup.ensure(this, user)
+                            ? R.string.options_reset_done : R.string.user_bad);
+                    refresh();
+                })
+                .setNegativeButton(R.string.cancel, null)
+                .show());
         mPlayButton.setOnClickListener(v -> play());
     }
 
@@ -149,8 +159,15 @@ public class LauncherActivity extends Activity {
 
         String user = GameFolders.userDataDir(this);
         mUserPath.setText(user);
-        boolean userOk = perm && GameFolders.prepareUserDataDir(user);
-        mUserStatus.setText(perm ? getString(userOk ? R.string.user_ok : R.string.user_bad) : "");
+        boolean userOk = perm && UserDataSetup.ensure(this, user);
+        if (!perm) {
+            mUserStatus.setText("");
+        } else if (!userOk) {
+            mUserStatus.setText(R.string.user_bad);
+        } else {
+            mUserStatus.setText(getString(R.string.user_ok) + "\n"
+                    + getString(UserDataSetup.hasOptions(user) ? R.string.options_ready : R.string.options_missing));
+        }
 
         mPlayButton.setEnabled(gameOk && userOk);
     }
@@ -165,7 +182,7 @@ public class LauncherActivity extends Activity {
             generals = found == null ? "" : found;
         }
         String user = GameFolders.userDataDir(this);
-        if (!GameFolders.prepareUserDataDir(user)) { toast(R.string.user_bad); return; }
+        if (!UserDataSetup.ensure(this, user)) { toast(R.string.user_bad); return; }
 
         Intent i = new Intent(this, Generals64Activity.class);
         i.putExtra(GameFolders.EXTRA_GAME_DIR, game);

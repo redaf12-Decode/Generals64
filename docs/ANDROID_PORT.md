@@ -65,6 +65,24 @@ Opening the app shows the launcher (`LauncherActivity`):
 4. **User data folder**: default `/storage/emulated/0/Documents/Generals64`
    (Options.ini, saves, replays, custom maps). It can be changed or reset.
 
+### User data files
+
+On first use `UserDataSetup` creates, without overwriting anything:
+
+```
+<user data>/Options.ini     touch-friendly defaults (see below)
+<user data>/Save/
+<user data>/Replays/
+<user data>/Maps/
+<user data>/ScreenShots/
+```
+
+The default `Options.ini` uses the device's landscape resolution, Medium
+detail (no shadow volumes / heat effects), and **disables screen-edge
+scrolling and cursor capture**, which misbehave with touch. The in-game
+Options menu rewrites the file as usual; "Reset game options" in the
+launcher restores the defaults (saves and replays are kept).
+
 The settings are saved in SharedPreferences. **Play** starts
 `Generals64Activity` in its own `:game` process with:
 
@@ -85,6 +103,43 @@ File names are matched case-insensitively and Windows `\` paths are translated,
 so the Windows directory layout can be copied as-is. Logs go to logcat with tag
 `Generals64` (`adb logcat -s Generals64 SDL`).
 
+## Native libraries
+
+The APK ships three arm64-v8a libraries, loaded by `SDLActivity` in order:
+
+| Library | Built from | Role |
+|---|---|---|
+| `libc++_shared.so` | NDK r27c | C++ runtime shared by SDL3 and the engine |
+| `libSDL3.so` | SDL 3.2.28 (`extern/sdl3`, FetchContent) | JNI glue (`JNI_OnLoad`), window, input, audio, Vulkan surface |
+| `libmain.so` | repository `CMakeLists.txt`, target `generalszh` | the engine; exports `SDL_main`, links `libSDL3.so`, `libvulkan.so`, static FFmpeg |
+
+`verify<Variant>NativeLibs` (scripts/android/verify_native_libs.sh) runs
+before packaging and fails the build if a library is missing, is not
+16 KB page aligned (`ANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON`, required on
+Android 15+ devices with 16 KB pages), if `libmain.so` does not link SDL3 or
+export `SDL_main`, if any imported symbol is unresolved, or if
+`SDLActivity.java` and the native SDL3 versions differ.
+
+## App lifecycle
+
+| Event | Handling |
+|---|---|
+| Launch | `LauncherActivity` -> `Generals64Activity` in the `:game` process; env + `-path` args set before `SDL_main` |
+| Home / app switch / screen off | `DID_ENTER_BACKGROUND`: engine inactive, audio muted, video paused, touch gesture reset, Vulkan swapchain + surface released; SDL then blocks the game thread (`SDL_HINT_ANDROID_BLOCK_ON_PAUSE`) and pauses audio |
+| Return | `DID_ENTER_FOREGROUND`: Vulkan surface recreated as soon as the new window exists, audio/video resumed, size re-read |
+| Rotation / resize | swapchain rebuilt (`VK_ERROR_OUT_OF_DATE_KHR`); `VK_SUBOPTIMAL_KHR` from the IDENTITY pre-transform is ignored |
+| Back button | trapped (`SDL_HINT_ANDROID_TRAP_BACK_BUTTON`) and sent to the engine as Escape |
+| Text fields | on-screen keyboard shown only while an entry field has focus |
+| Low memory | logged (`SDL_EVENT_LOW_MEMORY`) |
+| Quit / OS kill | `SDL_EVENT_TERMINATING`/`QUIT` stop the engine; the `:game` process exits, returning to the launcher |
+
+The screen is kept on during play and the window is full screen (immersive).
+
+Vulkan on Android: the validation layer is off unless `G64_VK_VALIDATION=1`;
+the swapchain picks a supported surface format (B8G8R8A8 or R8G8B8A8, with
+blits for format-converting copies), composite alpha, present mode and depth
+format (D24S8, falling back to D32S8/D16S8).
+
 ## Touch controls
 
 | Gesture | Action |
@@ -104,7 +159,8 @@ so the Windows directory layout can be copied as-is. Logs go to logcat with tag
   REST/auth client and the Windows registry return "unavailable".
 - Replay-simulation worker processes (CreateProcess) are not supported.
 - W3D-embedded Miles sound objects are inert; game audio uses SDLAudioManager.
-- No on-screen keyboard trigger yet for text fields (chat, player name).
+- While the app is in the background the game thread is blocked, so a LAN
+  match pauses for this player (other players may time out).
 
 ## Compatibility layer
 

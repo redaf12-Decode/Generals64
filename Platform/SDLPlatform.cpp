@@ -41,6 +41,13 @@ bool SDLPlatform::Init(int width, int height, bool windowed, const char* title, 
         windowFlags |= SDL_WINDOW_MAXIMIZED;
     if (!windowed)
         windowFlags |= SDL_WINDOW_BORDERLESS;
+#ifdef __ANDROID__
+    // Phones/tablets: always full screen. SDL then enables immersive mode
+    // (system bars hidden, display cutout used) and the window takes the
+    // whole panel regardless of the requested size.
+    windowFlags = SDL_WINDOW_FULLSCREEN | backendFlags;
+    startMaximized = false;
+#endif
 
     m_window = SDL_CreateWindow(title, width, height, windowFlags);
     if (!m_window)
@@ -64,7 +71,12 @@ bool SDLPlatform::Init(int width, int height, bool windowed, const char* title, 
     // widgets never receive printable characters because the engine's text
     // entry path expects pre-composed characters via GWM_IME_CHAR — see
     // SDLEventDispatcher in SDLGameEngine.cpp for the routing.
+#ifndef __ANDROID__
     SDL_StartTextInput(m_window);
+#else
+    // On Android SDL_StartTextInput opens the on-screen keyboard, so it is
+    // only enabled while a text entry field has focus (SDLGameEngine).
+#endif
 
     // Cache the actual maximized client size so the renderer sees correct
     // dimensions even though we passed the unmaximized hint to CreateWindow.
@@ -251,6 +263,37 @@ void SDLPlatform::PumpEvents()
         case SDL_EVENT_WINDOW_RESTORED:
             if (m_callbacks.onActivated)
                 m_callbacks.onActivated();
+            break;
+
+        // Mobile application lifecycle. On Android SDL delivers these on the
+        // game thread; after DID_ENTER_BACKGROUND the next PumpEvents blocks
+        // until the activity resumes (SDL_HINT_ANDROID_BLOCK_ON_PAUSE).
+        case SDL_EVENT_DID_ENTER_BACKGROUND:
+            m_hasFocus = false;
+            if (TheKeyboard)
+                TheKeyboard->resetKeys();
+            if (m_callbacks.onEnterBackground)
+                m_callbacks.onEnterBackground();
+            break;
+
+        case SDL_EVENT_DID_ENTER_FOREGROUND:
+            m_hasFocus = true;
+            if (TheKeyboard)
+                TheKeyboard->resetKeys();
+            if (m_callbacks.onEnterForeground)
+                m_callbacks.onEnterForeground();
+            break;
+
+        case SDL_EVENT_LOW_MEMORY:
+            if (m_callbacks.onLowMemory)
+                m_callbacks.onLowMemory();
+            break;
+
+        case SDL_EVENT_TERMINATING:
+            // The OS is killing the app: quit as soon as possible.
+            m_shouldQuit = true;
+            if (m_callbacks.onQuitRequested)
+                m_callbacks.onQuitRequested();
             break;
         }
     }

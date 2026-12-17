@@ -41,6 +41,13 @@ public:
     void EndFrame();
     void Resize(int width, int height);
 
+    // Mobile lifecycle (Android): release the window surface when the app
+    // goes to the background and rebuild it when it returns. Safe to call
+    // from the game thread at any time; the work is done in BeginFrame.
+    void SuspendSurface();
+    void ResumeSurface();
+    bool IsSurfaceSuspended() const;
+
     int GetWidth() const { return m_width; }
     int GetHeight() const { return m_height; }
     bool IsInitialized() const { return m_initialized; }
@@ -174,6 +181,10 @@ private:
     bool CreateCommandPool();
     bool CreateSyncObjects();
     void CleanupSwapChainVK();
+    void ReleaseSurfaceVK();
+    bool RecreateSurfaceVK();
+    bool HandlePendingSurfaceWorkVK();
+    VkFormat PickDepthFormatVK();
 
     VkInstance m_vkInstance = VK_NULL_HANDLE;
     VkDebugUtilsMessengerEXT m_vkDebugMessenger = VK_NULL_HANDLE;
@@ -187,6 +198,10 @@ private:
     VkSurfaceKHR m_vkSurface = VK_NULL_HANDLE;
     VkSwapchainKHR m_vkSwapChain = VK_NULL_HANDLE;
     VkFormat m_vkSwapChainFormat = VK_FORMAT_B8G8R8A8_UNORM;
+    VkFormat m_vkDepthFormat = VK_FORMAT_UNDEFINED;   // D24S8, or D32S8 fallback
+    bool m_vkSurfaceSuspended = false;   // surface released (app in background)
+    bool m_vkSwapChainDirty = false;     // recreate swapchain before next frame
+    bool m_vkSwapChainFormatChosen = false;
     VkExtent2D m_vkSwapChainExtent = {};
     std::vector<VkImage> m_vkSwapChainImages;
     std::vector<VkImageView> m_vkSwapChainImageViews;

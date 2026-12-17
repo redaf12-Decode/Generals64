@@ -31,4 +31,9 @@
     <string name="need_permission">امنح صلاحية الوصول للملفات أولًا.</string>
     <string name="need_game">اختر مجلد Zero Hour صالحًا أولًا.</string>
     <string name="launcher_help">انسخ مجلد تثبيت Zero Hour (المجلد الذي يحتوي على INIZH.big) إلى الجهاز، مثلًا /sdcard/Games/Zero Hour. يمكن أن تكون بيانات Generals الأساسية بداخله باسم ZH_Generals أو في مجلد بجانبه. تُحفظ الإعدادات وملفات الحفظ في مجلد بيانات المستخدم.</string>
+    <string name="options_ready">ملف Options.ini جاهز</string>
+    <string name="options_missing">سيُنشأ Options.ini عند التشغيل</string>
+    <string name="btn_reset_options">إعادة ضبط إعدادات اللعبة</string>
+    <string name="reset_options_confirm">استبدال Options.ini بالإعدادات الافتراضية؟ تبقى ملفات الحفظ والإعادات كما هي.</string>
+    <string name="options_reset_done">أُعيد Options.ini إلى الإعدادات الافتراضية</string>
 </resources>

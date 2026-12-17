@@ -15,11 +15,13 @@ android {
         applicationId 'com.generals64.android'
         minSdk 29
         targetSdk 35
-        versionCode 2
-        versionName '0.2.0'
+        versionCode 3
+        versionName '0.3.0'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_shared',
+                          // 16 KB page alignment (Android 15+ devices)
+                          '-DANDROID_SUPPORT_FLEXIBLE_PAGE_SIZES=ON',
                           '-DANDROID_PLATFORM=android-29',
                           '-DUSE_SDL=ON', '-DUSE_VULKAN=ON', '-DUSE_D3D11=OFF',
                           '-DPUBLIC_BUILD=ON', '-DUSE_FFMPEG=ON',
@@ -68,3 +70,16 @@ tasks.register('buildFfmpeg', Exec) {
     commandLine 'bash', "${repoRoot}/scripts/android/build_ffmpeg.sh", ffmpegDir
 }
 preBuild.dependsOn 'buildFfmpeg'
+
+// Fail the build when a required native library is missing or libmain.so is
+// not correctly linked against SDL3 (see scripts/android/verify_native_libs.sh).
+['Debug', 'Release'].each { v ->
+    def verify = tasks.register("verify${v}NativeLibs", Exec) {
+        dependsOn "merge${v}NativeLibs"
+        def libDir = layout.buildDirectory.dir("intermediates/merged_native_libs/${v.toLowerCase()}/merge${v}NativeLibs/out/lib/arm64-v8a")
+        inputs.dir libDir
+        commandLine 'bash', "${repoRoot}/scripts/android/verify_native_libs.sh",
+                    libDir.get().asFile.absolutePath, android.ndkDirectory.absolutePath, repoRoot.absolutePath
+    }
+    tasks.matching { it.name == "package${v}" }.configureEach { dependsOn verify }
+}

@@ -19,6 +19,10 @@ struct PlatformCallbacks
     void (*onQuitRequested)() = nullptr;
     void (*onActivated)() = nullptr;
     void (*onDeactivated)() = nullptr;
+    // Mobile lifecycle (SDL_EVENT_DID_ENTER_BACKGROUND / _FOREGROUND, ...)
+    void (*onEnterBackground)() = nullptr;
+    void (*onEnterForeground)() = nullptr;
+    void (*onLowMemory)() = nullptr;
 };
 
 class SDLPlatform

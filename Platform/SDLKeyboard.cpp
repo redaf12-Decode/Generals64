@@ -99,6 +99,7 @@ UnsignedByte SDLKeyboard::TranslateSDLScancode(int sc)
     switch (sc)
     {
     case SDL_SCANCODE_ESCAPE:       return 0x01; // DIK_ESCAPE
+    case SDL_SCANCODE_AC_BACK:      return 0x01; // Android Back -> Escape (menus / cancel)
     case SDL_SCANCODE_1:            return 0x02; // DIK_1
     case SDL_SCANCODE_2:            return 0x03; // DIK_2
     case SDL_SCANCODE_3:            return 0x04; // DIK_3

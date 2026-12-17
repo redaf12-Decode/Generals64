@@ -17,4 +17,8 @@ namespace Platform
 {
     // Returns true when the event was a touch event and was consumed.
     bool HandleTouchEvent(const SDL_Event& event, SDLMouse* mouse);
+
+    // Release any button held by an unfinished gesture and forget all
+    // fingers (app sent to background mid-gesture: FINGER_UP never arrives).
+    void ResetTouchState(SDLMouse* mouse);
 }

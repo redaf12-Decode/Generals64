@@ -61,6 +61,8 @@
             <Button android:id="@+id/btn_reset_user" style="@style/G64RowButton"
                 android:text="@string/btn_default" />
         </LinearLayout>
+        <Button android:id="@+id/btn_reset_options" style="@style/G64Button"
+            android:text="@string/btn_reset_options" />
 
         <Button
             android:id="@+id/btn_play"

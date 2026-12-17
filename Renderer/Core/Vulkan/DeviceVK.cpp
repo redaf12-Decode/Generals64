@@ -52,6 +52,29 @@ static VKAPI_ATTR VkBool32 VKAPI_CALL VkDebugCallback(
     return VK_FALSE;
 }
 
+// App lifecycle requests, set from an SDL event watch (may run on another
+// thread) and consumed on the render thread in BeginFrame.
+#include <atomic>
+static std::atomic<int> s_vkSurfaceRequest{0}; // 0 none, 1 suspend, 2 resume
+
+static bool SDLCALL VkLifecycleEventWatch(void* /*userdata*/, SDL_Event* event)
+{
+    switch (event->type)
+    {
+    case SDL_EVENT_WILL_ENTER_BACKGROUND:
+    case SDL_EVENT_DID_ENTER_BACKGROUND:
+        s_vkSurfaceRequest.store(1);
+        break;
+    case SDL_EVENT_WILL_ENTER_FOREGROUND:
+    case SDL_EVENT_DID_ENTER_FOREGROUND:
+        s_vkSurfaceRequest.store(2);
+        break;
+    default:
+        break;
+    }
+    return true;
+}
+
 static int s_vkFrameDrawCount = 0;
 static int s_vkFrameNumber = 0;
 
@@ -67,6 +90,14 @@ bool Device::Init(const DeviceConfig& config)
     // engine-level draws (post-process works; mesh draws fire but produce
     // nothing visible). Remove the override once the root cause is fixed.
     bool debug = true;
+#ifdef __ANDROID__
+    // No validation layer ships with the APK; opt in with G64_VK_VALIDATION=1
+    // (requires libVkLayer_khronos_validation.so in the app's lib dir).
+    {
+        const char* v = getenv("G64_VK_VALIDATION");
+        debug = v && *v == '1';
+    }
+#endif
     VkLog("[Vulkan] Init: cfg %dx%d vsync=%d debug=%d (forced) hwnd=%p\n",
           m_width, m_height, (int)config.vsync, (int)debug, config.nativeWindowHandle);
 
@@ -100,6 +131,8 @@ bool Device::Init(const DeviceConfig& config)
 
     if (!CreateDefaultResources())
     { VkLog("[Vulkan] Init FAIL: CreateDefaultResources\n"); return false; }
+
+    SDL_AddEventWatch(VkLifecycleEventWatch, this);
 
     m_initialized = true;
     VkLog("[Vulkan] Init OK: swapchain %ux%u\n", m_vkSwapChainExtent.width, m_vkSwapChainExtent.height);
@@ -185,6 +218,7 @@ bool Device::CreateDefaultResources()
 
 void Device::Shutdown()
 {
+    SDL_RemoveEventWatch(VkLifecycleEventWatch, this);
     if (m_vkDevice)
         vkDeviceWaitIdle(m_vkDevice);
 
@@ -260,6 +294,35 @@ bool Device::CreateVkInstance(bool debug)
     const char* const* sdlExts = SDL_Vulkan_GetInstanceExtensions(&sdlExtCount);
 
     std::vector<const char*> extensions(sdlExts, sdlExts + sdlExtCount);
+
+    // Only request the validation layer / debug-utils extension when the
+    // loader actually provides them; otherwise vkCreateInstance fails with
+    // VK_ERROR_LAYER_NOT_PRESENT (always the case on retail Android).
+    if (debug)
+    {
+        uint32_t layerCount = 0;
+        vkEnumerateInstanceLayerProperties(&layerCount, nullptr);
+        std::vector<VkLayerProperties> availLayers(layerCount);
+        vkEnumerateInstanceLayerProperties(&layerCount, availLayers.data());
+        bool haveValidation = false;
+        for (const auto& l : availLayers)
+            if (strcmp(l.layerName, "VK_LAYER_KHRONOS_validation") == 0) haveValidation = true;
+
+        uint32_t extCount = 0;
+        vkEnumerateInstanceExtensionProperties(nullptr, &extCount, nullptr);
+        std::vector<VkExtensionProperties> availExts(extCount);
+        vkEnumerateInstanceExtensionProperties(nullptr, &extCount, availExts.data());
+        bool haveDebugUtils = false;
+        for (const auto& e : availExts)
+            if (strcmp(e.extensionName, VK_EXT_DEBUG_UTILS_EXTENSION_NAME) == 0) haveDebugUtils = true;
+
+        if (!haveValidation || !haveDebugUtils)
+        {
+            VkLog("[Vulkan] validation unavailable (layer=%d debug_utils=%d), continuing without\n",
+                  (int)haveValidation, (int)haveDebugUtils);
+            debug = false;
+        }
+    }
     if (debug)
         extensions.push_back(VK_EXT_DEBUG_UTILS_EXTENSION_NAME);
 
@@ -444,24 +507,97 @@ bool Device::CreateLogicalDevice()
 bool Device::CreateSwapChainVK()
 {
     VkSurfaceCapabilitiesKHR caps;
-    vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_vkPhysicalDevice, m_vkSurface, &caps);
+    if (vkGetPhysicalDeviceSurfaceCapabilitiesKHR(m_vkPhysicalDevice, m_vkSurface, &caps) != VK_SUCCESS)
+    {
+        VkLog("[Vulkan] CreateSwapChain: surface capabilities query failed\n");
+        return false;
+    }
+
+    // Pre-rotation: on phones the panel's native orientation is portrait, so
+    // a landscape game reports currentTransform = ROTATE_90/270 with a
+    // portrait currentExtent. We render unrotated (IDENTITY) and let the
+    // compositor rotate, so swap the extent to the landscape size.
+    VkSurfaceTransformFlagBitsKHR preTransform = caps.currentTransform;
+    bool swapExtent = false;
+    if (caps.supportedTransforms & VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR)
+    {
+        preTransform = VK_SURFACE_TRANSFORM_IDENTITY_BIT_KHR;
+        swapExtent = (caps.currentTransform & (VK_SURFACE_TRANSFORM_ROTATE_90_BIT_KHR |
+                                               VK_SURFACE_TRANSFORM_ROTATE_270_BIT_KHR)) != 0;
+    }
 
     // Choose extent
     if (caps.currentExtent.width != UINT32_MAX)
     {
         m_vkSwapChainExtent = caps.currentExtent;
+        if (swapExtent)
+            std::swap(m_vkSwapChainExtent.width, m_vkSwapChainExtent.height);
     }
     else
     {
         m_vkSwapChainExtent.width = std::clamp((uint32_t)m_width, caps.minImageExtent.width, caps.maxImageExtent.width);
         m_vkSwapChainExtent.height = std::clamp((uint32_t)m_height, caps.minImageExtent.height, caps.maxImageExtent.height);
     }
+    if (m_vkSwapChainExtent.width == 0 || m_vkSwapChainExtent.height == 0)
+    {
+        VkLog("[Vulkan] CreateSwapChain: zero-sized surface (minimized)\n");
+        return false;
+    }
 
     uint32_t imageCount = caps.minImageCount + 1;
     if (caps.maxImageCount > 0 && imageCount > caps.maxImageCount)
         imageCount = caps.maxImageCount;
 
-    m_vkSwapChainFormat = VK_FORMAT_B8G8R8A8_UNORM;
+    // Surface format: keep B8G8R8A8 (desktop default) when supported, else
+    // R8G8B8A8 (most Android GPUs), else whatever the surface offers first.
+    // Chosen once: render passes and pipelines are built for this format.
+    if (!m_vkSwapChainFormatChosen)
+    {
+        uint32_t fmtCount = 0;
+        vkGetPhysicalDeviceSurfaceFormatsKHR(m_vkPhysicalDevice, m_vkSurface, &fmtCount, nullptr);
+        std::vector<VkSurfaceFormatKHR> fmts(fmtCount);
+        vkGetPhysicalDeviceSurfaceFormatsKHR(m_vkPhysicalDevice, m_vkSurface, &fmtCount, fmts.data());
+        VkFormat chosen = VK_FORMAT_UNDEFINED;
+        const VkFormat preferred[] = { VK_FORMAT_B8G8R8A8_UNORM, VK_FORMAT_R8G8B8A8_UNORM };
+        for (VkFormat want : preferred)
+        {
+            for (const auto& f : fmts)
+                if (f.format == want && f.colorSpace == VK_COLOR_SPACE_SRGB_NONLINEAR_KHR) { chosen = want; break; }
+            if (chosen != VK_FORMAT_UNDEFINED) break;
+        }
+        if (chosen == VK_FORMAT_UNDEFINED)
+        {
+            if (fmtCount == 1 && fmts[0].format == VK_FORMAT_UNDEFINED) chosen = VK_FORMAT_B8G8R8A8_UNORM;
+            else if (fmtCount > 0) chosen = fmts[0].format;
+            else chosen = VK_FORMAT_B8G8R8A8_UNORM;
+        }
+        m_vkSwapChainFormat = chosen;
+        m_vkSwapChainFormatChosen = true;
+        VkLog("[Vulkan] swapchain format %d (of %u offered)\n", (int)chosen, fmtCount);
+    }
+
+    // Present mode: FIFO is the only mode guaranteed by the spec.
+    VkPresentModeKHR presentMode = VK_PRESENT_MODE_FIFO_KHR;
+    if (!m_vsync)
+    {
+        uint32_t pmCount = 0;
+        vkGetPhysicalDeviceSurfacePresentModesKHR(m_vkPhysicalDevice, m_vkSurface, &pmCount, nullptr);
+        std::vector<VkPresentModeKHR> modes(pmCount);
+        vkGetPhysicalDeviceSurfacePresentModesKHR(m_vkPhysicalDevice, m_vkSurface, &pmCount, modes.data());
+        for (VkPresentModeKHR m : modes)
+            if (m == VK_PRESENT_MODE_MAILBOX_KHR) { presentMode = m; break; }
+    }
+
+    // Composite alpha: Android commonly exposes only INHERIT.
+    VkCompositeAlphaFlagBitsKHR compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
+    const VkCompositeAlphaFlagBitsKHR alphaPrefs[] = {
+        VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR, VK_COMPOSITE_ALPHA_INHERIT_BIT_KHR,
+        VK_COMPOSITE_ALPHA_PRE_MULTIPLIED_BIT_KHR, VK_COMPOSITE_ALPHA_POST_MULTIPLIED_BIT_KHR };
+    for (VkCompositeAlphaFlagBitsKHR ca : alphaPrefs)
+        if (caps.supportedCompositeAlpha & ca) { compositeAlpha = ca; break; }
+
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT |
+        ((VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT) & caps.supportedUsageFlags);
 
     VkSwapchainCreateInfoKHR swapInfo = {};
     swapInfo.sType = VK_STRUCTURE_TYPE_SWAPCHAIN_CREATE_INFO_KHR;
@@ -471,10 +607,10 @@ bool Device::CreateSwapChainVK()
     swapInfo.imageColorSpace = VK_COLOR_SPACE_SRGB_NONLINEAR_KHR;
     swapInfo.imageExtent = m_vkSwapChainExtent;
     swapInfo.imageArrayLayers = 1;
-    swapInfo.imageUsage = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    swapInfo.preTransform = caps.currentTransform;
-    swapInfo.compositeAlpha = VK_COMPOSITE_ALPHA_OPAQUE_BIT_KHR;
-    swapInfo.presentMode = m_vsync ? VK_PRESENT_MODE_FIFO_KHR : VK_PRESENT_MODE_MAILBOX_KHR;
+    swapInfo.imageUsage = usage;
+    swapInfo.preTransform = preTransform;
+    swapInfo.compositeAlpha = compositeAlpha;
+    swapInfo.presentMode = presentMode;
     swapInfo.clipped = VK_TRUE;
 
     uint32_t queueFamilyIndices[] = { m_vkGraphicsFamily, m_vkPresentFamily };
@@ -520,14 +656,34 @@ bool Device::CreateSwapChainVK()
     m_height = m_vkSwapChainExtent.height;
 
     // Initialize per-swapchain-image fence tracking (all null = no frame owns this image yet)
-    m_vkImagesInFlight.resize(imageCount, VK_NULL_HANDLE);
+    m_vkImagesInFlight.assign(imageCount, VK_NULL_HANDLE);
 
     return true;
 }
 
+VkFormat Device::PickDepthFormatVK()
+{
+    // D24S8 matches D3D11; some Android GPUs only offer D32S8 (or D16S8).
+    const VkFormat candidates[] = { VK_FORMAT_D24_UNORM_S8_UINT, VK_FORMAT_D32_SFLOAT_S8_UINT, VK_FORMAT_D16_UNORM_S8_UINT };
+    for (VkFormat f : candidates)
+    {
+        VkFormatProperties props;
+        vkGetPhysicalDeviceFormatProperties(m_vkPhysicalDevice, f, &props);
+        const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT;
+        if ((props.optimalTilingFeatures & need) == need)
+            return f;
+    }
+    return VK_FORMAT_D24_UNORM_S8_UINT;
+}
+
 bool Device::CreateDepthResources()
 {
-    VkFormat depthFormat = VK_FORMAT_D24_UNORM_S8_UINT;
+    if (m_vkDepthFormat == VK_FORMAT_UNDEFINED)
+    {
+        m_vkDepthFormat = PickDepthFormatVK();
+        VkLog("[Vulkan] depth format %d\n", (int)m_vkDepthFormat);
+    }
+    VkFormat depthFormat = m_vkDepthFormat;
 
     VkImageCreateInfo imageInfo = {};
     imageInfo.sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO;
@@ -590,7 +746,7 @@ bool Device::CreateRenderPass()
     colorAttachment.finalLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
 
     VkAttachmentDescription depthAttachment = {};
-    depthAttachment.format = VK_FORMAT_D24_UNORM_S8_UINT;
+    depthAttachment.format = m_vkDepthFormat;
     depthAttachment.samples = VK_SAMPLE_COUNT_1_BIT;
     depthAttachment.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR;
     depthAttachment.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -657,7 +813,7 @@ bool Device::CreateRenderPass()
         colorAtt.finalLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL;
 
         VkAttachmentDescription depthAtt = {};
-        depthAtt.format = VK_FORMAT_D24_UNORM_S8_UINT;
+        depthAtt.format = m_vkDepthFormat;
         depthAtt.samples = VK_SAMPLE_COUNT_1_BIT;
         depthAtt.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
         depthAtt.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
@@ -806,9 +962,14 @@ void Device::CleanupSwapChainVK()
 
 void Device::BeginFrame(float clearR, float clearG, float clearB, float clearA)
 {
+    // Background/foreground transitions and lost/out-of-date swapchains.
+    // When this returns false the frame is skipped: m_vkRecording stays
+    // false so every draw/copy call is a no-op and EndFrame skips submit.
+    if (!HandlePendingSurfaceWorkVK())
+        return;
+
     // Wait for this frame slot's previous work to finish
     vkWaitForFences(m_vkDevice, 1, &m_vkInFlightFences[m_vkCurrentFrame], VK_TRUE, UINT64_MAX);
-    vkResetFences(m_vkDevice, 1, &m_vkInFlightFences[m_vkCurrentFrame]);
 
     // Reset command buffer BEFORE descriptor pool — resetting the pool invalidates
     // descriptor sets, which invalidates any command buffer that references them.
@@ -829,10 +990,26 @@ void Device::BeginFrame(float clearR, float clearG, float clearB, float clearA)
 
     if (result == VK_ERROR_OUT_OF_DATE_KHR)
     {
-        VkLog("[Vulkan] BeginFrame: swapchain out of date, resizing\n");
-        Resize(m_width, m_height);
+        VkLog("[Vulkan] BeginFrame: swapchain out of date, recreating\n");
+        m_vkSwapChainDirty = true;
         return;
     }
+    if (result == VK_ERROR_SURFACE_LOST_KHR)
+    {
+        VkLog("[Vulkan] BeginFrame: surface lost, recreating\n");
+        ReleaseSurfaceVK();
+        s_vkSurfaceRequest.store(2);
+        return;
+    }
+    if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR)
+    {
+        VkLog("[Vulkan] BeginFrame: vkAcquireNextImageKHR failed: %d\n", result);
+        return;
+    }
+
+    // Only reset the fence once a frame will actually be submitted;
+    // resetting it on a skipped frame would deadlock the next wait.
+    vkResetFences(m_vkDevice, 1, &m_vkInFlightFences[m_vkCurrentFrame]);
 
     // If a different frame-in-flight was using this swapchain image, wait for it
     if (m_vkImagesInFlight[m_vkImageIndex] != VK_NULL_HANDLE &&
@@ -951,6 +1128,12 @@ void Device::EndFrame()
     presentInfo.pImageIndices = &m_vkImageIndex;
 
     VkResult presentResult = vkQueuePresentKHR(m_vkPresentQueue, &presentInfo);
+    // VK_SUBOPTIMAL_KHR is expected on rotated Android panels (IDENTITY
+    // pre-transform); only real failures trigger a rebuild.
+    if (presentResult == VK_ERROR_OUT_OF_DATE_KHR)
+        m_vkSwapChainDirty = true;
+    else if (presentResult == VK_ERROR_SURFACE_LOST_KHR)
+        s_vkSurfaceRequest.store(2);
     if (presentResult != VK_SUCCESS && presentResult != VK_SUBOPTIMAL_KHR)
         VkLog("[Vulkan] vkQueuePresentKHR FAILED: %d (frame %d, imageIdx %u)\n",
               presentResult, s_vkFrameNumber, m_vkImageIndex);
@@ -971,11 +1154,105 @@ void Device::Resize(int width, int height)
     m_width = width;
     m_height = height;
 
+    if (m_vkSurfaceSuspended || m_vkSurface == VK_NULL_HANDLE)
+        return; // rebuilt with the new size on resume
+
     vkDeviceWaitIdle(m_vkDevice);
     CleanupSwapChainVK();
-    CreateSwapChainVK();
-    CreateDepthResources();
-    CreateFramebuffers();
+    if (!CreateSwapChainVK() || !CreateDepthResources() || !CreateFramebuffers())
+    {
+        VkLog("[Vulkan] Resize: swapchain rebuild failed, retrying next frame\n");
+        m_vkSwapChainDirty = true;
+        return;
+    }
+    m_vkSwapChainDirty = false;
+}
+
+// --- Surface lifecycle (Android background/foreground) ---
+
+void Device::SuspendSurface() { s_vkSurfaceRequest.store(1); }
+void Device::ResumeSurface()  { s_vkSurfaceRequest.store(2); }
+bool Device::IsSurfaceSuspended() const { return m_vkSurfaceSuspended; }
+
+void Device::ReleaseSurfaceVK()
+{
+    if (!m_vkDevice)
+        return;
+    vkDeviceWaitIdle(m_vkDevice);
+    CleanupSwapChainVK();
+    if (m_vkSurface)
+    {
+        vkDestroySurfaceKHR(m_vkInstance, m_vkSurface, nullptr);
+        m_vkSurface = VK_NULL_HANDLE;
+    }
+    m_vkSurfaceSuspended = true;
+    VkLog("[Vulkan] surface released (background)\n");
+}
+
+bool Device::RecreateSurfaceVK()
+{
+    if (m_vkSurface == VK_NULL_HANDLE)
+    {
+        // The new ANativeWindow arrives with surfaceChanged(), possibly a few
+        // frames after onResume; until then creation fails and we retry.
+        if (!CreateVkSurface(nullptr))
+            return false;
+        VkBool32 presentOk = VK_FALSE;
+        vkGetPhysicalDeviceSurfaceSupportKHR(m_vkPhysicalDevice, m_vkPresentFamily, m_vkSurface, &presentOk);
+        if (!presentOk)
+        {
+            VkLog("[Vulkan] recreated surface not presentable on queue family %u\n", m_vkPresentFamily);
+            vkDestroySurfaceKHR(m_vkInstance, m_vkSurface, nullptr);
+            m_vkSurface = VK_NULL_HANDLE;
+            return false;
+        }
+    }
+    CleanupSwapChainVK();
+    if (!CreateSwapChainVK() || !CreateDepthResources() || !CreateFramebuffers())
+    {
+        CleanupSwapChainVK();
+        return false;
+    }
+    m_vkSurfaceSuspended = false;
+    m_vkSwapChainDirty = false;
+    VkLog("[Vulkan] surface recreated: %ux%u\n", m_vkSwapChainExtent.width, m_vkSwapChainExtent.height);
+    return true;
+}
+
+bool Device::HandlePendingSurfaceWorkVK()
+{
+    int request = s_vkSurfaceRequest.exchange(0);
+    if (request == 1 && !m_vkSurfaceSuspended)
+        ReleaseSurfaceVK();
+    else if (request == 2 && !m_vkSurfaceSuspended)
+    {
+        // Resumed without a recorded suspend (e.g. surface lost): rebuild anyway.
+        ReleaseSurfaceVK();
+    }
+
+    if (m_vkSurfaceSuspended)
+    {
+        if (request == 1)
+            return false; // stay released until the foreground event
+        if (!RecreateSurfaceVK())
+        {
+            SDL_Delay(5);
+            return false;
+        }
+    }
+    else if (m_vkSwapChainDirty)
+    {
+        vkDeviceWaitIdle(m_vkDevice);
+        CleanupSwapChainVK();
+        if (!CreateSwapChainVK() || !CreateDepthResources() || !CreateFramebuffers())
+        {
+            CleanupSwapChainVK();
+            SDL_Delay(5);
+            return false;
+        }
+        m_vkSwapChainDirty = false;
+    }
+    return m_vkSwapChain != VK_NULL_HANDLE;
 }
 
 // --- RHI draw commands ---
@@ -1596,7 +1873,10 @@ void Device::CopyBackBufferToTexture(Texture& dst)
 
     uint32_t copyW = std::min(m_vkSwapChainExtent.width, dst.GetWidth());
     uint32_t copyH = std::min(m_vkSwapChainExtent.height, dst.GetHeight());
-    VkCopyImageToImage(cmd, srcImage, dst.m_vkImage, copyW, copyH);
+    if (dst.m_vkFormat != VK_FORMAT_UNDEFINED && dst.m_vkFormat != m_vkSwapChainFormat)
+        VkBlitImageToImage(cmd, srcImage, dst.m_vkImage, copyW, copyH);
+    else
+        VkCopyImageToImage(cmd, srcImage, dst.m_vkImage, copyW, copyH);
 
     // Transition back — swapchain goes to COLOR_ATTACHMENT for re-entering render pass
     VkTransitionImageLayout(cmd, srcImage,
@@ -1634,7 +1914,10 @@ void Device::CopyTextureToBackBuffer(Texture& src)
 
     uint32_t copyW = std::min(m_vkSwapChainExtent.width, src.GetWidth());
     uint32_t copyH = std::min(m_vkSwapChainExtent.height, src.GetHeight());
-    VkCopyImageToImage(cmd, src.m_vkImage, dstImage, copyW, copyH);
+    if (src.m_vkFormat != VK_FORMAT_UNDEFINED && src.m_vkFormat != m_vkSwapChainFormat)
+        VkBlitImageToImage(cmd, src.m_vkImage, dstImage, copyW, copyH);
+    else
+        VkCopyImageToImage(cmd, src.m_vkImage, dstImage, copyW, copyH);
 
     VkTransitionImageLayout(cmd, src.m_vkImage,
         VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
@@ -1787,7 +2070,8 @@ bool Device::CaptureScreenshot(const char* filename)
     *(int*)(hdr + 34) = imageSize;
     fwrite(hdr, 1, 54, f);
 
-    // BGRA -> BGR (Vulkan swapchain is B8G8R8A8)
+    // BGRA/RGBA -> BGR (BMP order)
+    const bool rgbaSwap = (m_vkSwapChainFormat == VK_FORMAT_R8G8B8A8_UNORM);
     std::vector<uint8_t> row(stride, 0);
     const uint8_t* src = (const uint8_t*)mapped;
     for (uint32_t y = 0; y < h; ++y)
@@ -1796,9 +2080,9 @@ bool Device::CaptureScreenshot(const char* filename)
         for (uint32_t x = 0; x < w; ++x)
         {
             uint32_t px = srcRow[x];
-            row[x * 3 + 0] = (px >> 0) & 0xFF;  // B
-            row[x * 3 + 1] = (px >> 8) & 0xFF;  // G
-            row[x * 3 + 2] = (px >> 16) & 0xFF; // R
+            row[x * 3 + 0] = (px >> (rgbaSwap ? 16 : 0)) & 0xFF;  // B
+            row[x * 3 + 1] = (px >> 8) & 0xFF;                    // G
+            row[x * 3 + 2] = (px >> (rgbaSwap ? 0 : 16)) & 0xFF;  // R
         }
         fwrite(row.data(), 1, stride, f);
     }

@@ -32,4 +32,9 @@
     <string name="need_permission">Grant file access first.</string>
     <string name="need_game">Choose a valid Zero Hour folder first.</string>
     <string name="launcher_help">Copy your Zero Hour installation (the folder containing INIZH.big) to the device, for example /sdcard/Games/Zero Hour. The base Generals data can be inside it as ZH_Generals or in a folder next to it. Settings and saves are stored in the user data folder.</string>
+    <string name="options_ready">Options.ini ready</string>
+    <string name="options_missing">Options.ini will be created on launch</string>
+    <string name="btn_reset_options">Reset game options</string>
+    <string name="reset_options_confirm">Replace Options.ini with the default settings? Saves and replays are kept.</string>
+    <string name="options_reset_done">Options.ini restored to defaults</string>
 </resources>

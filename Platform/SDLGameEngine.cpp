@@ -16,6 +16,10 @@
 #include "GameClient/Shell.h"
 #include "GameLogic/GameLogic.h"
 #include "Common/GlobalData.h"
+#include "Common/GameAudio.h"
+#include "GameClient/Gadget.h"
+#include "GameClient/VideoPlayer.h"
+#include "Renderer.h"
 #include <SDL3/SDL.h>
 #include <cstdio>
 
@@ -209,6 +213,68 @@ static void OnPlatformResize(int width, int height)
     gPendingResize = TRUE;
 }
 
+// --- Mobile lifecycle --------------------------------------------------------
+// Android: Home / app switch / screen off -> DID_ENTER_BACKGROUND, then SDL
+// blocks the game thread until the activity resumes. Mirror what Win32 does
+// for WM_ACTIVATEAPP / WM_ACTIVATE (inactive engine, muted audio, paused
+// video) and let the Vulkan device drop and rebuild its window surface.
+static void OnPlatformEnterBackground()
+{
+    SDL_Log("Generals64: entering background");
+    if (TheGameEngine)
+        TheGameEngine->setIsActive(FALSE);
+    if (TheAudio)
+        TheAudio->muteAudio(AudioManager::MuteAudioReason_WindowFocus);
+    if (TheVideoPlayer)
+        TheVideoPlayer->loseFocus();
+    Platform::ResetTouchState(g_sdlMouse);
+    Render::Renderer::Instance().GetDevice().SuspendSurface();
+}
+
+static void OnPlatformEnterForeground()
+{
+    SDL_Log("Generals64: entering foreground");
+    Render::Renderer::Instance().GetDevice().ResumeSurface();
+    if (TheGameEngine)
+        TheGameEngine->setIsActive(TRUE);
+    if (TheAudio)
+        TheAudio->unmuteAudio(AudioManager::MuteAudioReason_WindowFocus);
+    if (TheVideoPlayer)
+        TheVideoPlayer->regainFocus();
+    Platform::ResetTouchState(g_sdlMouse);
+    if (TheMouse)
+        TheMouse->refreshCursorCapture();
+    // The surface may come back with a different size (rotation, split
+    // screen); re-read it between frames like a desktop resize.
+    gPendingResize = TRUE;
+}
+
+static void OnPlatformLowMemory()
+{
+    SDL_Log("Generals64: low memory warning from the OS");
+}
+
+#ifdef __ANDROID__
+// Show the on-screen keyboard only while a text entry gadget has focus.
+static void UpdateScreenKeyboard()
+{
+    static bool s_textInputOn = false;
+    bool want = false;
+    if (TheWindowManager)
+    {
+        if (GameWindow* focus = TheWindowManager->winGetFocus())
+            want = (focus->winGetStyle() & GWS_ENTRY_FIELD) != 0;
+    }
+    if (want != s_textInputOn)
+    {
+        SDL_Window* win = Platform::SDLPlatform::Instance().GetWindow();
+        if (want) SDL_StartTextInput(win);
+        else      SDL_StopTextInput(win);
+        s_textInputOn = want;
+    }
+}
+#endif
+
 void SDLGameEngine::init()
 {
     // Register SDL event callback before engine init (which creates input devices)
@@ -228,6 +294,9 @@ void SDLGameEngine::init()
     // Register window callbacks now that TheDisplay exists.
     Platform::PlatformCallbacks cbs;
     cbs.onResize = OnPlatformResize;
+    cbs.onEnterBackground = OnPlatformEnterBackground;
+    cbs.onEnterForeground = OnPlatformEnterForeground;
+    cbs.onLowMemory = OnPlatformLowMemory;
     Platform::SDLPlatform::Instance().SetCallbacks(cbs);
 }
 
@@ -239,6 +308,10 @@ void SDLGameEngine::serviceWindowsOS()
 
     if (Platform::SDLPlatform::Instance().ShouldQuit())
         setQuitting(TRUE);
+
+#ifdef __ANDROID__
+    UpdateScreenKeyboard();
+#endif
 
 #ifdef _WIN32
     // On Windows, still process Win32 messages for IME, COM, clipboard,

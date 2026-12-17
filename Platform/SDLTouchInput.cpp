@@ -89,6 +89,16 @@ namespace
 namespace Platform
 {
 
+void ResetTouchState(SDLMouse* m)
+{
+    if (m)
+    {
+        if (s.leftDown)  Button(m, SDL_BUTTON_LEFT, false, s.startX, s.startY);
+        if (s.rightDown) Button(m, SDL_BUTTON_RIGHT, false, CX(), CY());
+    }
+    s = TouchState{};
+}
+
 bool HandleTouchEvent(const SDL_Event& event, SDLMouse* m)
 {
     if (event.type != SDL_EVENT_FINGER_DOWN && event.type != SDL_EVENT_FINGER_UP &&

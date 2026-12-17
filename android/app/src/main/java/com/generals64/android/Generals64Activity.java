@@ -5,6 +5,7 @@ import android.os.Bundle;
 import android.system.ErrnoException;
 import android.system.Os;
 import android.util.Log;
+import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 
@@ -49,7 +50,7 @@ public class Generals64Activity extends SDLActivity {
             finish();
             return;
         }
-        GameFolders.prepareUserDataDir(mUserDataDir);
+        UserDataSetup.ensure(this, mUserDataDir);
 
         // Must be set before SDL starts the native main thread.
         setEnv("G64_GAME_DIR", mGameDir);
@@ -58,6 +59,8 @@ public class Generals64Activity extends SDLActivity {
         Log.i(TAG, "game=" + mGameDir + " generals=" + mGeneralsDir + " user=" + mUserDataDir);
 
         super.onCreate(savedInstanceState);
+        // Long matches without touching the screen must not dim/lock it.
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
     }
 
     @Override

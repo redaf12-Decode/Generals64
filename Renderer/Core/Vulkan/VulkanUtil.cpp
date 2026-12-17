@@ -376,6 +376,21 @@ void VkCopyImageToImage(VkCommandBuffer cmd, VkImage src, VkImage dst,
     vkCmdCopyImage(cmd, src, srcLayout, dst, dstLayout, 1, &region);
 }
 
+void VkBlitImageToImage(VkCommandBuffer cmd, VkImage src, VkImage dst,
+                        uint32_t width, uint32_t height,
+                        VkImageLayout srcLayout, VkImageLayout dstLayout)
+{
+    // Like VkCopyImageToImage but converts between formats (e.g. an
+    // R8G8B8A8 Android swapchain and B8G8R8A8 engine render targets).
+    VkImageBlit region = {};
+    region.srcSubresource.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
+    region.srcSubresource.layerCount = 1;
+    region.dstSubresource = region.srcSubresource;
+    region.srcOffsets[1] = { (int32_t)width, (int32_t)height, 1 };
+    region.dstOffsets[1] = { (int32_t)width, (int32_t)height, 1 };
+    vkCmdBlitImage(cmd, src, srcLayout, dst, dstLayout, 1, &region, VK_FILTER_NEAREST);
+}
+
 // --- Format conversion ---
 
 VkFormat ToVkFormat(int rhiPixelFormat)

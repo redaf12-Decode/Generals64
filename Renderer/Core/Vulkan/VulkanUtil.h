@@ -58,6 +58,12 @@ void VkCopyImageToImage(VkCommandBuffer cmd, VkImage src, VkImage dst,
                         VkImageLayout srcLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
                         VkImageLayout dstLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
 
+// Blit one image to another (same dimensions), converting formats.
+void VkBlitImageToImage(VkCommandBuffer cmd, VkImage src, VkImage dst,
+                        uint32_t width, uint32_t height,
+                        VkImageLayout srcLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL,
+                        VkImageLayout dstLayout = VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL);
+
 // --- Format conversion ---
 
 VkFormat ToVkFormat(int rhiPixelFormat); // PixelFormat enum -> VkFormat

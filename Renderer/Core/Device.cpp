@@ -652,6 +652,11 @@ void Device::BindPSTextures(uint32_t startSlot, const Texture* const* textures, 
     m_context->PSSetShaderResources(startSlot, count, srvs);
 }
 
+// Desktop D3D11 keeps its window surface across focus changes.
+void Device::SuspendSurface() {}
+void Device::ResumeSurface() {}
+bool Device::IsSurfaceSuspended() const { return false; }
+
 #endif // BUILD_WITH_D3D11
 
 } // namespace Render
